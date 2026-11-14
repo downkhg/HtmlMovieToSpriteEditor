@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 상태별 독립 크롭/해상도/CSV 식별 ID v3 데이터 모델 지원, CSV 메타데이터 입출력 및 전체 ZIP 압축 다운로드 시 {characterId}_states.csv 자동 포함 기능 구현
+마지막수정사항: 스프라이트 생성 시 기본해상도 맞춤 변환 옵션(원본/64p/128p/256p/512p 및 1:1 정사각/비율유지 일괄 적용) 추가, 저장된 프레임 수 기반 1:1 정사각 텍스처 사이즈 및 그리드(열×행) 자동 최적화 구현
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -54,7 +54,8 @@
             display: flex;
             flex-direction: column;
             height: 100vh;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: hidden;
         }
 
         .main-container {
@@ -63,6 +64,18 @@
             height: calc(100vh - 46px);
             min-height: 0;
             overflow: hidden;
+        }
+
+        @media (max-height: 650px) {
+            body {
+                height: auto;
+                min-height: 100vh;
+                overflow-y: auto;
+            }
+            .main-container {
+                height: auto;
+                min-height: 600px;
+            }
         }
 
         /* Header Style */
@@ -163,7 +176,8 @@
             flex-direction: column;
             gap: 8px;
             height: 100%;
-            overflow: hidden;
+            overflow-y: auto;
+            overflow-x: hidden;
         }
 
         .center-panel {
@@ -185,7 +199,26 @@
             flex-direction: column;
             gap: 8px;
             height: 100%;
-            overflow: hidden;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .left-panel::-webkit-scrollbar,
+        .right-panel::-webkit-scrollbar {
+            width: 6px;
+        }
+        .left-panel::-webkit-scrollbar-track,
+        .right-panel::-webkit-scrollbar-track {
+            background: var(--panel-bg);
+        }
+        .left-panel::-webkit-scrollbar-thumb,
+        .right-panel::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+        .left-panel::-webkit-scrollbar-thumb:hover,
+        .right-panel::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-color);
         }
 
         /* Side Panel Internal Tabs */
@@ -615,14 +648,40 @@
         /* Scoped Prompt Manager Layout */
         #promptTab .left-panel {
             width: 60%;
+            height: 100%;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
             border-right: 2px solid var(--border-color);
+            padding: 16px 20px;
+        }
+
+        #promptTab .left-panel>* {
+            flex-shrink: 0;
         }
 
         #promptTab .right-panel {
             flex: 1;
             width: auto;
+            height: 100%;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
             border-left: none;
             background-color: var(--bg-color);
+            padding: 16px 20px;
+        }
+
+        #promptTab .right-panel pre {
+            max-height: calc(100vh - 160px);
+            overflow-y: auto;
+        }
+
+        #promptStatesContainer {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
         }
 
         /* Typography */
@@ -1415,8 +1474,15 @@
             <div class="header-actions">
                 <input type="file" id="projectFileInput" accept=".json" style="display: none;">
                 <input type="file" id="csvFileInput" accept=".csv" style="display: none;">
-                <button class="btn-outline btn-icon" onclick="document.getElementById('projectFileInput').click()" title="📂 프로젝트/설정 파일 불러오기 (.json)">📂 로드</button>
-                <button class="btn-success btn-icon" onclick="saveProjectJSON()" title="💾 프로젝트 설정 파일 저장 (.json)">💾 저장</button>
+                <select id="jsonLoadModeSelect" style="width: auto; height: 26px; padding: 2px 6px; font-size: 0.78em; background-color: var(--panel-accent); border: 1px solid var(--border-color); color: var(--text-color); border-radius: 4px; cursor: pointer;" title="JSON 파일 로드 시 데이터 갱신/병합 방식 선택 (v0~v3 상호호환 지원)">
+                    <option value="smart" selected>🔄 스마트 병합</option>
+                    <option value="replace">📂 전체 교체</option>
+                    <option value="promptOnly">🤖 프롬프트만 갱신</option>
+                    <option value="slicerOnly">✂️ 슬라이싱만 갱신</option>
+                </select>
+                <button class="btn-outline btn-icon" onclick="document.getElementById('projectFileInput').click()" title="📂 선택한 병합 모드로 프로젝트/설정 파일 불러오기 (.json)">📂 로드</button>
+                <button class="btn-success btn-icon" onclick="saveProjectJSON()" title="💾 프로젝트 설정 파일 저장 (v0~v3 상호호환 .json)">💾 저장</button>
+                <button class="btn-outline btn-icon" onclick="resetToDefaultProjectPreset()" title="🔄 최신 dajung_NeoMaid_2d 기본 프로젝트 프리셋으로 초기화/복원" style="border-color: #ffb86c; color: #ffb86c;">🔄 기본값</button>
                 <button class="btn-outline btn-icon" onclick="document.getElementById('csvFileInput').click()" title="📊 상태별 메타데이터 CSV 불러오기 (.csv)" style="border-color: var(--info-color); color: var(--info-color);">📊 CSV 로드</button>
                 <button class="btn-outline btn-icon" onclick="downloadProjectCSV()" title="📊 상태별 메타데이터 CSV 파일 저장 (.csv)" style="border-color: var(--success-color); color: var(--success-color);">📊 CSV 저장</button>
             </div>
@@ -1963,14 +2029,14 @@
                 <!-- Tab 1: Sprite Sheet Generation & Preview -->
                 <div class="side-tab-content active" id="rightTabSprite">
                     <div class="flex-row">
-                        <div class="form-group">
-                            <label>열(Cols)</label>
-                            <input type="number" id="spriteCols" value="8" min="1" max="100" style="padding: 3px 6px;">
+                        <div class="form-group" style="flex: 0.7;">
+                            <label title="스프라이트 시트 가로 열(Columns) 개수">열(Cols)</label>
+                            <input type="number" id="spriteCols" value="4" min="1" max="100" style="padding: 3px 6px;" oninput="onSpriteColsManualInput()">
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" style="flex: 1.3;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
                                 <label style="margin-bottom: 0;">프레임 W x H</label>
-                                <label style="font-size: 0.72em; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 3px;" title="체크 시 크롭 비율에 맞춰 W x H가 자동 계산(수정 불가)됩니다. 해제 시 수동 입력 가능">
+                                <label style="font-size: 0.72em; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 3px;" title="체크 시 선택한 기본해상도 및 크롭 비율에 맞춰 W x H가 자동 계산됩니다. 해제 시 수동 입력 가능">
                                     <input type="checkbox" id="autoFrameAspectMatch" checked onchange="toggleAutoFrameAspectMatch(this)" style="width: 12px; height: 12px; cursor: pointer;">
                                     <span>비율 자동</span>
                                 </label>
@@ -1984,33 +2050,56 @@
                     </div>
 
                     <!-- Frame Dimension Base Scale Presets and Axis Selector -->
-                    <div style="display: flex; gap: 4px; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                    <div style="display: flex; gap: 4px; align-items: center; justify-content: space-between; margin-bottom: 2px;">
                         <div style="display: flex; gap: 3px; align-items: center;">
                             <span style="font-size: 0.72em; color: var(--text-muted); white-space: nowrap;">기준:</span>
-                            <select id="baseFrameAxisSelect" onchange="setBaseFrameAxis(this.value)" style="width: auto; height: 20px; font-size: 0.72em; padding: 0 4px; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color); border-radius: 4px;" title="크롭 비율에 따른 프레임 해상도 기준 축을 선택합니다.">
+                            <select id="baseFrameAxisSelect" onchange="setBaseFrameAxis(this.value)" style="width: auto; height: 20px; font-size: 0.72em; padding: 0 4px; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color); border-radius: 4px;" title="크롭 비율 및 기본해상도에 따른 프레임 크기 산출 방식을 선택합니다.">
                                 <option value="height" selected>세로(H) 기준</option>
                                 <option value="width">가로(W) 기준</option>
                                 <option value="auto">자동(긴 축)</option>
+                                <option value="square">1:1 정사각 고정</option>
+                                <option value="native">원본 크롭(1:1픽셀)</option>
                             </select>
                         </div>
                         <div style="display: flex; gap: 2px; flex: 1; justify-content: flex-end;" id="baseResolutionPresetGroup">
-                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="64" onclick="setBaseFrameResolution(64)" style="height: 20px; font-size: 0.7em; padding: 0 4px;" title="기준 64px 크기로 크롭 비율 맞춤">64p</button>
-                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="128" onclick="setBaseFrameResolution(128)" style="height: 20px; font-size: 0.7em; padding: 0 4px;" title="기준 128px 크기로 크롭 비율 맞춤">128p</button>
-                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="256" onclick="setBaseFrameResolution(256)" style="height: 20px; font-size: 0.7em; padding: 0 4px;" title="기준 256px 크기로 크롭 비율 맞춤">256p</button>
-                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="512" onclick="setBaseFrameResolution(512)" style="height: 20px; font-size: 0.7em; padding: 0 4px;" title="기준 512px 크기로 크롭 비율 맞춤">512p</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="native" onclick="setBaseFrameResolution('native')" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="비디오 원본 크롭 픽셀 해상도(1:1)로 맞춤">원본</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="64" onclick="setBaseFrameResolution(64)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 64px 기본해상도로 맞춤">64p</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="128" onclick="setBaseFrameResolution(128)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 128px 기본해상도로 맞춤">128p</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="256" onclick="setBaseFrameResolution(256)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 256px 기본해상도로 맞춤">256p</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="512" onclick="setBaseFrameResolution(512)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 512px 기본해상도로 맞춤">512p</button>
                         </div>
                     </div>
 
-                    <!-- Power-of-Two Auto Fit Controls -->
-                    <div style="display: flex; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
-                        <div style="display: flex; align-items: center; gap: 4px;">
-                            <input type="checkbox" id="autoFitPo2" style="width:13px; height:13px; cursor:pointer; margin:0;" onchange="onAutoFitPo2Change(this)">
-                            <label for="autoFitPo2" style="font-size: 0.78em; cursor:pointer; color:var(--text-color); margin:0;">2^n 정렬</label>
-                        </div>
-                        <button onclick="recommendOptimalPo2()" class="btn-outline btn-icon" style="height: 22px; padding: 2px 6px; font-size: 0.75em; margin:0; border-color:var(--info-color); color:var(--info-color);" title="2의 거듭제곱(Po2) 최적 해상도 및 열 개수 자동 추천">💡 최적 추천</button>
+                    <!-- Base Resolution Auto-Convert on Sprite Generation Option -->
+                    <div style="display: flex; gap: 4px; align-items: center; justify-content: space-between; background: var(--panel-accent); padding: 4px 6px; border-radius: 4px; border: 1px solid var(--border-color);">
+                        <label style="font-size: 0.74em; color: var(--text-color); cursor: pointer; display: flex; align-items: center; gap: 4px; margin: 0;" title="체크 시 스프라이트 시트 생성 및 ZIP 일괄 내보내기 시 상태별 기존 해상도 대신 위에서 선택한 기본해상도 규격에 맞게 자동 리사이즈하여 생성합니다.">
+                            <input type="checkbox" id="applyBaseResOnGenerate" checked onchange="onApplyBaseResOnGenerateChange(this)" style="width: 13px; height: 13px; cursor: pointer; margin: 0;">
+                            <span>생성 시 기본해상도에 맞게 변경</span>
+                        </label>
+                        <button type="button" onclick="applyBaseResolutionToAllStates()" class="btn-outline btn-icon" style="height: 20px; padding: 0 5px; font-size: 0.7em; border-color: var(--success-color); color: var(--success-color);" title="현재 선택된 기본해상도 규격을 프로젝트 내 모든 상태(States)에 일괄 저장합니다.">⚡ 전상태 적용</button>
                     </div>
 
-                    <div class="spritesheet-preview-box" style="height: 140px; margin: 3px 0;">
+                    <!-- 1:1 Square Texture Optimization & Power-of-Two Controls -->
+                    <div style="display: flex; gap: 4px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <label style="font-size: 0.74em; cursor: pointer; color: var(--text-color); margin: 0; display: flex; align-items: center; gap: 3px;" title="저장된 프레임 수에 맞춰 열×행 배치와 전체 텍스처 사이즈를 1:1 정사각형 이미지로 자동 최적화합니다.">
+                                <input type="checkbox" id="autoFitSquare1to1" checked style="width:13px; height:13px; cursor:pointer; margin:0;" onchange="onAutoFitSquare1to1Change(this)">
+                                <span>1:1 정사각 최적화</span>
+                            </label>
+                            <label style="font-size: 0.74em; cursor: pointer; color: var(--text-color); margin: 0; display: flex; align-items: center; gap: 3px;" title="텍스처 가로×세로 크기를 2의 거듭제곱(256, 512, 1024, 2048...) 1:1 정사각형으로 정렬합니다.">
+                                <input type="checkbox" id="autoFitPo2" style="width:13px; height:13px; cursor:pointer; margin:0;" onchange="onAutoFitPo2Change(this)">
+                                <span>2^n(Po2)</span>
+                            </label>
+                        </div>
+                        <button onclick="recommendOptimalPo2()" class="btn-outline btn-icon" style="height: 20px; padding: 0 6px; font-size: 0.72em; margin:0; border-color:var(--info-color); color:var(--info-color);" title="저장된 프레임 수와 기본해상도에 맞춘 최적 1:1 텍스처 및 그리드 자동 계산">💡 1:1 추천</button>
+                    </div>
+
+                    <!-- Real-time Texture & Frame Packing Info Badge -->
+                    <div id="spriteTextureOptSummary" style="font-size: 0.71em; color: var(--info-color); background: rgba(139, 233, 253, 0.08); border: 1px solid rgba(139, 233, 253, 0.25); border-radius: 4px; padding: 3px 6px; text-align: center; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="현재 상태의 저장된 프레임 수 기준 예상 그리드 및 텍스처 크기">
+                        🎞️ 프레임 계산 중...
+                    </div>
+
+                    <div class="spritesheet-preview-box" style="height: 130px; margin: 2px 0;">
                         <canvas id="spritesheetCanvas" width="256" height="256"></canvas>
                     </div>
 
@@ -2093,13 +2182,16 @@
                             AI 추출 생성기</button>
                     </div>
                     <textarea id="promptMasterPrompt"
-                        style="margin-bottom: 10px;">2d game character, chibi anime style, cute Neo-Maid girl, twin long black ponytails, pink heart antennas headband, purple and white maid outfit with glowing neon pink tech patterns, thigh-high socks, pink sneakers, holding a futuristic pink holographic screen. Full body shot, vibrant retro cyberpunk colors, 6 heads tall</textarea>
+                        style="margin-bottom: 10px;">1girl, chibi, solo, pixel art, character sheet, reference sheet, game assets, retro game style, robot girl, cyber maid, maid outfit, black dress, white apron, pink trim, black hair, twintails, heart headband, headphones, purple eyes, smile, holographic screen, neon glow, thighhighs, garter straps, pouch, grid background, multiple views, walking animation, expression sheet</textarea>
 
                     <label style="font-size: 0.8em; margin-bottom: 5px; color: #a0a0b0;">생성된 마스터 프롬프트 기록</label>
                     <select id="promptMasterPromptSelect" style="margin-bottom: 15px;">
                         <option
+                            value="1girl, chibi, solo, pixel art, character sheet, reference sheet, game assets, retro game style, robot girl, cyber maid, maid outfit, black dress, white apron, pink trim, black hair, twintails, heart headband, headphones, purple eyes, smile, holographic screen, neon glow, thighhighs, garter straps, pouch, grid background, multiple views, walking animation, expression sheet">
+                            Preset 1: Pixel Art Character Sheet (Neo-Maid v3)</option>
+                        <option
                             value="2d game character, chibi anime style, cute Neo-Maid girl, twin long black ponytails, pink heart antennas headband, purple and white maid outfit with glowing neon pink tech patterns, thigh-high socks, pink sneakers, holding a futuristic pink holographic screen. Full body shot, vibrant retro cyberpunk colors, 6 heads tall">
-                            Default (Chibi Neo-Maid)</option>
+                            Preset 2: Chibi Neo-Maid (Original Config)</option>
                     </select>
                 </div>
 
@@ -2349,46 +2441,143 @@
     </div>
 
     <script>
-        // --- Core Unified Config Model ---
-        let projectConfig = {
+        // --- Core Unified Config Model (v3 Standard Preset) ---
+        const DEFAULT_PROJECT_PRESET = {
+            schemaVersion: 3,
             characterId: "dajung_NeoMaid_2d",
-            masterPrompt: "2d game character, chibi anime style, cute Neo-Maid girl, twin long black ponytails, pink heart antennas headband, purple and white maid outfit with glowing neon pink tech patterns, thigh-high socks, pink sneakers, holding a futuristic pink holographic screen. Full body shot, vibrant retro cyberpunk colors, 6 heads tall",
+            masterPrompt: "1girl, chibi, solo, pixel art, character sheet, reference sheet, game assets, retro game style, robot girl, cyber maid, maid outfit, black dress, white apron, pink trim, black hair, twintails, heart headband, headphones, purple eyes, smile, holographic screen, neon glow, thighhighs, garter straps, pouch, grid background, multiple views, walking animation, expression sheet",
+            prompt: "1girl, chibi, solo, pixel art, character sheet, reference sheet, game assets, retro game style, robot girl, cyber maid, maid outfit, black dress, white apron, pink trim, black hair, twintails, heart headband, headphones, purple eyes, smile, holographic screen, neon glow, thighhighs, garter straps, pouch, grid background, multiple views, walking animation, expression sheet",
             fps: 30,
             chromaKey: {
                 enabled: true,
-                color: "#00ff00",
+                color: "#008243",
                 tolerance: 40,
                 softEdge: 1.5,
                 cclNoise: 16
             },
+            chromaColor: "#008243",
+            tolerance: 40,
+            softEdge: 1.5,
+            cclNoise: 16,
             crop: {
                 x: 0.5,
                 y: 0.5,
                 width: 1.0,
-                height: 1.0
+                height: 1.0,
+                size: 1.0
             },
             states: [
                 {
+                    id: 1,
                     name: "idle",
                     startFrame: 0,
-                    endFrame: 30,
-                    frameSkip: 1,
+                    endFrame: 50,
+                    frameSkip: 2,
                     loop: true,
                     action: "standing breathing pose",
                     status: "stable",
                     statePrompt: "standing, idle breathing cycle, looking forward, calm expression",
-                    locked: true
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
                 },
                 {
+                    id: 2,
                     name: "walk",
-                    startFrame: 31,
-                    endFrame: 60,
-                    frameSkip: 1,
+                    startFrame: 70,
+                    endFrame: 97,
+                    frameSkip: 2,
                     loop: true,
                     action: "walking loop cycle",
                     status: "stable",
                     statePrompt: "walking animation, horizontal movement, legs alternating",
-                    locked: true
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
+                },
+                {
+                    id: 3,
+                    name: "run",
+                    startFrame: 112,
+                    endFrame: 145,
+                    frameSkip: 2,
+                    loop: true,
+                    action: "running sprint cycle",
+                    status: "experimental",
+                    statePrompt: "running fast, dynamic dash, forward momentum, hair blowing",
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
+                },
+                {
+                    id: 4,
+                    name: "jump",
+                    startFrame: 153,
+                    endFrame: 179,
+                    frameSkip: 2,
+                    loop: false,
+                    action: "mid-air jump pose",
+                    status: "stable",
+                    statePrompt: "jumping up, airborne, rising momentum, knees bent",
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
+                },
+                {
+                    id: 5,
+                    name: "attack",
+                    startFrame: 182,
+                    endFrame: 217,
+                    frameSkip: 2,
+                    loop: false,
+                    action: "melee strike motion",
+                    status: "stable",
+                    statePrompt: "swinging weapon, striking pose, slash effect, dynamic action stance",
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
+                },
+                {
+                    id: 6,
+                    name: "hurt",
+                    startFrame: 223,
+                    endFrame: 245,
+                    frameSkip: 2,
+                    loop: false,
+                    action: "damaged hit-stun frame",
+                    status: "experimental",
+                    statePrompt: "knocked back, taking damage, winced expression, hit impact effect",
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
+                },
+                {
+                    id: 7,
+                    name: "defeated",
+                    startFrame: 246,
+                    endFrame: 299,
+                    frameSkip: 2,
+                    loop: true,
+                    action: "downed defeated animation",
+                    status: "stable",
+                    statePrompt: "lying on ground, defeated, faint halo or stars, static frame after fall",
+                    locked: true,
+                    customFrames: null,
+                    crop: { x: 0.5, y: 0.5, width: 1.0, height: 1.0 },
+                    frameWidth: 128,
+                    frameHeight: 128
                 }
             ],
             audioSpecifications: {
@@ -2397,8 +2586,28 @@
                 sfxSync: "High-quality game sound effects (SFX) synchronized with the character's movement",
                 audioQuality: "Clean distinct action audio design, transparent background ambient noise"
             },
-            videoName: ""
+            videoName: "_ _characterId_dajung_Neo.mp4"
         };
+
+        let projectConfig = JSON.parse(JSON.stringify(DEFAULT_PROJECT_PRESET));
+
+        // --- State Name Alias Normalizer (v0~v3 Mutual Compatibility) ---
+        const STATE_NAME_ALIASES = {
+            "ranged attack": "range_attack",
+            "ranged_attack": "range_attack",
+            "range attack": "range_attack"
+        };
+
+        function normalizeStateNameAlias(rawName) {
+            if (!rawName) return "";
+            const cleaned = String(rawName).trim().toLowerCase();
+            return STATE_NAME_ALIASES[cleaned] || cleaned;
+        }
+
+        function isSameStateName(nameA, nameB) {
+            if (!nameA || !nameB) return false;
+            return normalizeStateNameAlias(nameA) === normalizeStateNameAlias(nameB);
+        }
 
         // UI state variables
         let videoDuration = 0;
@@ -2515,30 +2724,75 @@
             });
         }
 
+        // --- 하위/상호 호환성(v0~v3) 필드 동기화 헬퍼 ---
+        function syncBackwardCompatFields(cfg) {
+            if (!cfg) return cfg;
+            cfg.schemaVersion = 3;
+
+            // 1. 마스터 프롬프트 양방향 동기화 (v0: prompt <-> v1~v3: masterPrompt)
+            if (cfg.masterPrompt === undefined && cfg.prompt !== undefined) {
+                cfg.masterPrompt = cfg.prompt;
+            }
+            cfg.prompt = cfg.masterPrompt || "";
+
+            // 2. 크로마키 객체 및 루트 플랫 필드 양방향 동기화
+            if (!cfg.chromaKey) {
+                cfg.chromaKey = {
+                    enabled: true,
+                    color: cfg.chromaColor || "#008243",
+                    tolerance: cfg.tolerance !== undefined ? parseInt(cfg.tolerance) : 50,
+                    softEdge: cfg.softEdge !== undefined ? parseFloat(cfg.softEdge) : 1.5,
+                    cclNoise: cfg.cclNoise !== undefined ? parseInt(cfg.cclNoise) : 16
+                };
+            }
+            if (cfg.chromaKey.cclNoise === undefined) {
+                cfg.chromaKey.cclNoise = cfg.cclNoise !== undefined ? parseInt(cfg.cclNoise) : 16;
+            }
+            cfg.chromaColor = cfg.chromaKey.color;
+            cfg.tolerance = cfg.chromaKey.tolerance;
+            cfg.softEdge = cfg.chromaKey.softEdge;
+            cfg.cclNoise = cfg.chromaKey.cclNoise;
+
+            // 3. 크롭 객체 정규화 및 구버전 crop.size 양방향 동기화
+            if (!cfg.crop) {
+                cfg.crop = { x: 0.5, y: 0.5, width: 1.0, height: 1.0, size: 1.0 };
+            }
+            if (cfg.crop.size !== undefined && cfg.crop.width === undefined) {
+                cfg.crop.width = parseFloat(cfg.crop.size);
+                cfg.crop.height = parseFloat(cfg.crop.size);
+            }
+            if (cfg.crop.width === undefined) cfg.crop.width = 1.0;
+            if (cfg.crop.height === undefined) cfg.crop.height = 1.0;
+            if (cfg.crop.x === undefined) cfg.crop.x = 0.5;
+            if (cfg.crop.y === undefined) cfg.crop.y = 0.5;
+            cfg.crop.size = +(((cfg.crop.width ?? 1.0) + (cfg.crop.height ?? 1.0)) / 2).toFixed(4);
+
+            // 4. 오디오 명세 기본값 보장
+            if (!cfg.audioSpecifications) {
+                cfg.audioSpecifications = { bgm: "none", sfx: "per_action" };
+            }
+
+            return cfg;
+        }
+
         // [신버전 v3] 상태별 독립 크롭(crop), 해상도(frameWidth/Height), 고유ID(id) 및 customFrames 지원 정규화 함수
         function normalizeConfigStatesV3() {
-            if (!projectConfig.crop) {
-                projectConfig.crop = { x: 0.5, y: 0.5, width: 1.0, height: 1.0 };
-            }
-            if (projectConfig.crop.size !== undefined && projectConfig.crop.width === undefined) {
-                projectConfig.crop.width = projectConfig.crop.size;
-                projectConfig.crop.height = projectConfig.crop.size;
-            }
-            if (projectConfig.crop.width === undefined) projectConfig.crop.width = 1.0;
-            if (projectConfig.crop.height === undefined) projectConfig.crop.height = 1.0;
+            syncBackwardCompatFields(projectConfig);
 
             const defaultCrop = {
                 x: projectConfig.crop.x ?? 0.5,
                 y: projectConfig.crop.y ?? 0.5,
                 width: projectConfig.crop.width ?? 1.0,
-                height: projectConfig.crop.height ?? 1.0
+                height: projectConfig.crop.height ?? 1.0,
+                size: projectConfig.crop.size ?? 1.0
             };
 
             const curFw = parseInt(document.getElementById('frameWidth')?.value) || 128;
             const curFh = parseInt(document.getElementById('frameHeight')?.value) || 128;
 
-            projectConfig.states = projectConfig.states.map((state, idx) => {
-                const name = state.name || `state_${idx}`;
+            projectConfig.states = (projectConfig.states || []).map((state, idx) => {
+                const rawName = state.name || `state_${idx}`;
+                const normalizedName = normalizeStateNameAlias(rawName);
                 const validCustomFrames = (Array.isArray(state.customFrames) && state.customFrames.length > 0)
                     ? state.customFrames.map(f => parseInt(f)).filter(f => !isNaN(f)).sort((a, b) => a - b)
                     : null;
@@ -2546,24 +2800,25 @@
                 // 상태별 독립 크롭 정보 정규화 (없으면 루트 crop 상속)
                 let sCrop = state.crop ? { ...state.crop } : { ...defaultCrop };
                 if (sCrop.size !== undefined && sCrop.width === undefined) {
-                    sCrop.width = sCrop.size;
-                    sCrop.height = sCrop.size;
+                    sCrop.width = parseFloat(sCrop.size);
+                    sCrop.height = parseFloat(sCrop.size);
                 }
                 sCrop.x = sCrop.x !== undefined ? parseFloat(sCrop.x) : defaultCrop.x;
                 sCrop.y = sCrop.y !== undefined ? parseFloat(sCrop.y) : defaultCrop.y;
                 sCrop.width = sCrop.width !== undefined ? parseFloat(sCrop.width) : defaultCrop.width;
                 sCrop.height = sCrop.height !== undefined ? parseFloat(sCrop.height) : defaultCrop.height;
+                sCrop.size = +(((sCrop.width ?? 1.0) + (sCrop.height ?? 1.0)) / 2).toFixed(4);
 
                 return {
                     id: state.id !== undefined && state.id !== null ? parseInt(state.id) : (idx + 1),
-                    name: name.trim().toLowerCase(),
+                    name: normalizedName,
                     startFrame: state.startFrame !== undefined ? parseInt(state.startFrame) : 0,
                     endFrame: state.endFrame !== undefined ? parseInt(state.endFrame) : 30,
                     frameSkip: state.frameSkip !== undefined ? Math.max(1, parseInt(state.frameSkip)) : 1,
                     loop: state.loop !== undefined ? !!state.loop : true,
-                    action: state.action || `${name} action motion`,
+                    action: state.action || `${normalizedName} action motion`,
                     status: state.status || "stable",
-                    statePrompt: state.statePrompt || `${state.action || name}, dynamic motion, focused`,
+                    statePrompt: state.statePrompt || `${state.action || normalizedName}, dynamic motion, focused`,
                     locked: state.locked !== undefined ? !!state.locked : true,
                     customFrames: validCustomFrames,
                     crop: sCrop,
@@ -2571,11 +2826,395 @@
                     frameHeight: state.frameHeight !== undefined ? parseFloat(state.frameHeight) : curFh
                 };
             });
+
+            syncBackwardCompatFields(projectConfig);
         }
 
         // 기본 활성 버전 지정 (필요 시 normalizeConfigStatesV1, V2, V3로 변경 가능)
         function normalizeConfigStates() {
             normalizeConfigStatesV3();
+        }
+
+        // --- 스키마 버전 자동 감지 및 v3 마이그레이션 엔진 ---
+        function detectConfigSchemaVersion(raw) {
+            if (!raw || typeof raw !== 'object') return 0;
+            if (raw.schemaVersion && !isNaN(parseInt(raw.schemaVersion))) {
+                return parseInt(raw.schemaVersion);
+            }
+            const states = Array.isArray(raw.states) ? raw.states : [];
+            const hasStateCropOrId = states.some(s => s && (s.crop !== undefined || s.frameWidth !== undefined || s.id !== undefined));
+            if (hasStateCropOrId || (raw.crop && raw.crop.width !== undefined && raw.crop.height !== undefined)) {
+                return 3;
+            }
+            const hasCustomFrames = states.some(s => s && Array.isArray(s.customFrames));
+            if (hasCustomFrames) {
+                return 2;
+            }
+            const hasFrameRanges = states.some(s => s && s.startFrame !== undefined && s.endFrame !== undefined);
+            if (hasFrameRanges || raw.chromaKey !== undefined) {
+                return 1;
+            }
+            return 0;
+        }
+
+        // 구버전(v0~v2) 및 신버전(v3) JSON을 모두 표준 v3 구조로 변환
+        function upgradeToSchemaV3(rawConfig, referenceConfig = DEFAULT_PROJECT_PRESET) {
+            const detectedVersion = detectConfigSchemaVersion(rawConfig);
+            const ref = referenceConfig || DEFAULT_PROJECT_PRESET;
+            const rawStates = Array.isArray(rawConfig.states) ? rawConfig.states : [];
+
+            // 명시적 프레임 구간이 있는지 확인 (모든 상태가 startFrame/endFrame이 없거나 0~0이면 프롬프트 전용으로 판단)
+            const hasExplicitFrameRanges = rawStates.length > 0 && rawStates.some(s =>
+                s && s.startFrame !== undefined && s.endFrame !== undefined && (parseInt(s.endFrame) > 0 || parseInt(s.startFrame) > 0)
+            );
+
+            // 크로마키 통합 추출
+            const chromaColor = rawConfig.chromaKey?.color || rawConfig.chromaColor || ref.chromaKey?.color || "#008243";
+            const tolerance = rawConfig.chromaKey?.tolerance !== undefined
+                ? parseInt(rawConfig.chromaKey.tolerance)
+                : (rawConfig.tolerance !== undefined ? parseInt(rawConfig.tolerance) : (ref.chromaKey?.tolerance ?? 50));
+            const softEdge = rawConfig.chromaKey?.softEdge !== undefined
+                ? parseFloat(rawConfig.chromaKey.softEdge)
+                : (rawConfig.softEdge !== undefined ? parseFloat(rawConfig.softEdge) : (ref.chromaKey?.softEdge ?? 1.5));
+            const cclNoise = rawConfig.chromaKey?.cclNoise !== undefined
+                ? parseInt(rawConfig.chromaKey.cclNoise)
+                : (rawConfig.cclNoise !== undefined ? parseInt(rawConfig.cclNoise) : (ref.chromaKey?.cclNoise ?? 16));
+            const chromaEnabled = rawConfig.chromaKey?.enabled !== undefined ? !!rawConfig.chromaKey.enabled : true;
+
+            // 루트 크롭 추출
+            let rootCrop = { ...(ref.crop || { x: 0.5, y: 0.5, width: 1.0, height: 1.0, size: 1.0 }) };
+            if (rawConfig.crop) {
+                const rc = rawConfig.crop;
+                const w = rc.width !== undefined ? parseFloat(rc.width) : (rc.size !== undefined ? parseFloat(rc.size) : rootCrop.width);
+                const h = rc.height !== undefined ? parseFloat(rc.height) : (rc.size !== undefined ? parseFloat(rc.size) : rootCrop.height);
+                rootCrop = {
+                    x: rc.x !== undefined ? parseFloat(rc.x) : rootCrop.x,
+                    y: rc.y !== undefined ? parseFloat(rc.y) : rootCrop.y,
+                    width: w,
+                    height: h,
+                    size: +(((w + h) / 2)).toFixed(4)
+                };
+            }
+
+            const fps = parseInt(rawConfig.fps) || ref.fps || 30;
+            let runningEndFrame = -1;
+
+            const upgradedStates = rawStates.map((incState, idx) => {
+                const normName = normalizeStateNameAlias(incState.name || `state_${idx}`);
+                const refState = (ref.states || []).find(rs => isSameStateName(rs.name, normName))
+                    || DEFAULT_PROJECT_PRESET.states.find(ds => isSameStateName(ds.name, normName));
+
+                let startFrame, endFrame, frameSkip;
+                if (hasExplicitFrameRanges && incState.startFrame !== undefined && incState.endFrame !== undefined) {
+                    startFrame = parseInt(incState.startFrame);
+                    endFrame = parseInt(incState.endFrame);
+                    frameSkip = incState.frameSkip !== undefined ? Math.max(1, parseInt(incState.frameSkip)) : (refState?.frameSkip || 1);
+                } else if (refState) {
+                    startFrame = refState.startFrame;
+                    endFrame = refState.endFrame;
+                    frameSkip = incState.frameSkip !== undefined ? Math.max(1, parseInt(incState.frameSkip)) : (refState.frameSkip || 1);
+                } else {
+                    startFrame = Math.max(0, runningEndFrame + 1);
+                    endFrame = startFrame + fps - 1;
+                    frameSkip = incState.frameSkip !== undefined ? Math.max(1, parseInt(incState.frameSkip)) : 1;
+                }
+                if (endFrame > runningEndFrame) runningEndFrame = endFrame;
+
+                let sCrop = incState.crop ? { ...incState.crop } : (refState?.crop ? { ...refState.crop } : { ...rootCrop });
+                if (sCrop.size !== undefined && sCrop.width === undefined) {
+                    sCrop.width = parseFloat(sCrop.size);
+                    sCrop.height = parseFloat(sCrop.size);
+                }
+                sCrop.x = sCrop.x !== undefined ? parseFloat(sCrop.x) : rootCrop.x;
+                sCrop.y = sCrop.y !== undefined ? parseFloat(sCrop.y) : rootCrop.y;
+                sCrop.width = sCrop.width !== undefined ? parseFloat(sCrop.width) : rootCrop.width;
+                sCrop.height = sCrop.height !== undefined ? parseFloat(sCrop.height) : rootCrop.height;
+                sCrop.size = +(((sCrop.width + sCrop.height) / 2)).toFixed(4);
+
+                const validCustomFrames = (Array.isArray(incState.customFrames) && incState.customFrames.length > 0)
+                    ? incState.customFrames.map(f => parseInt(f)).filter(f => !isNaN(f)).sort((a, b) => a - b)
+                    : (hasExplicitFrameRanges ? null : (refState?.customFrames ? [...refState.customFrames] : null));
+
+                return {
+                    id: incState.id !== undefined && incState.id !== null ? parseInt(incState.id) : (refState?.id ?? (idx + 1)),
+                    name: normName,
+                    startFrame,
+                    endFrame,
+                    frameSkip,
+                    loop: incState.loop !== undefined ? !!incState.loop : (refState?.loop ?? true),
+                    action: incState.action || refState?.action || `${normName} action motion`,
+                    status: incState.status || refState?.status || "stable",
+                    statePrompt: incState.statePrompt || refState?.statePrompt || `${incState.action || normName}, dynamic motion, focused`,
+                    locked: incState.locked !== undefined ? !!incState.locked : (refState?.locked ?? true),
+                    customFrames: validCustomFrames,
+                    crop: sCrop,
+                    frameWidth: incState.frameWidth !== undefined ? parseFloat(incState.frameWidth) : (refState?.frameWidth ?? 128),
+                    frameHeight: incState.frameHeight !== undefined ? parseFloat(incState.frameHeight) : (refState?.frameHeight ?? 128)
+                };
+            });
+
+            const normalized = {
+                schemaVersion: 3,
+                characterId: rawConfig.characterId || ref.characterId || "dajung_NeoMaid_2d",
+                videoName: rawConfig.videoName !== undefined ? rawConfig.videoName : (ref.videoName || ""),
+                fps,
+                masterPrompt: rawConfig.masterPrompt || rawConfig.prompt || ref.masterPrompt || "",
+                chromaKey: {
+                    enabled: chromaEnabled,
+                    color: chromaColor,
+                    tolerance,
+                    softEdge,
+                    cclNoise
+                },
+                crop: rootCrop,
+                audioSpecifications: rawConfig.audioSpecifications
+                    ? { ...rawConfig.audioSpecifications }
+                    : { ...(ref.audioSpecifications || { bgm: "none", sfx: "per_action" }) },
+                states: upgradedStates
+            };
+
+            syncBackwardCompatFields(normalized);
+            return {
+                config: normalized,
+                detectedVersion,
+                hasExplicitFrameRanges
+            };
+        }
+
+        // --- 4가지 모드 지원 프로젝트 병합/업데이트 엔진 ---
+        function mergeProjectConfigs(currentConfig, incomingRawConfig, mode = 'smart') {
+            const cur = JSON.parse(JSON.stringify(currentConfig || DEFAULT_PROJECT_PRESET));
+            const { config: inc, detectedVersion, hasExplicitFrameRanges } = upgradeToSchemaV3(incomingRawConfig, cur);
+
+            // 1. 전체 덮어쓰기 모드 (replace)
+            if (mode === 'replace') {
+                if (!inc.videoName && cur.videoName) {
+                    inc.videoName = cur.videoName;
+                }
+                syncBackwardCompatFields(inc);
+                return { config: inc, detectedVersion, hasExplicitFrameRanges, mode };
+            }
+
+            // 2. 프롬프트 및 액션 메타데이터만 갱신 (promptOnly)
+            if (mode === 'promptOnly') {
+                if (incomingRawConfig.characterId) cur.characterId = inc.characterId;
+                if (incomingRawConfig.masterPrompt || incomingRawConfig.prompt) {
+                    cur.masterPrompt = inc.masterPrompt;
+                }
+                if (incomingRawConfig.audioSpecifications) {
+                    cur.audioSpecifications = { ...inc.audioSpecifications };
+                }
+
+                const mergedStates = [...cur.states];
+                inc.states.forEach(incState => {
+                    const existingIdx = mergedStates.findIndex(s =>
+                        isSameStateName(s.name, incState.name) || (s.id && incState.id && s.id === incState.id && isSameStateName(s.name, incState.name))
+                    );
+                    if (existingIdx !== -1) {
+                        const ex = mergedStates[existingIdx];
+                        mergedStates[existingIdx] = {
+                            ...ex,
+                            name: normalizeStateNameAlias(incState.name || ex.name),
+                            loop: incState.loop !== undefined ? incState.loop : ex.loop,
+                            action: incState.action || ex.action,
+                            status: incState.status || ex.status,
+                            statePrompt: incState.statePrompt || ex.statePrompt,
+                            locked: incState.locked !== undefined ? incState.locked : ex.locked
+                        };
+                    } else {
+                        mergedStates.push({ ...incState, id: mergedStates.length + 1 });
+                    }
+                });
+                cur.states = mergedStates;
+                syncBackwardCompatFields(cur);
+                return { config: cur, detectedVersion, hasExplicitFrameRanges, mode };
+            }
+
+            // 3. 슬라이서(프레임/크롭/크로마키) 설정만 갱신 (slicerOnly)
+            if (mode === 'slicerOnly') {
+                if (inc.videoName) cur.videoName = inc.videoName;
+                if (incomingRawConfig.fps) cur.fps = inc.fps;
+                if (incomingRawConfig.chromaKey || incomingRawConfig.chromaColor) {
+                    cur.chromaKey = { ...inc.chromaKey };
+                }
+                if (incomingRawConfig.crop) {
+                    cur.crop = { ...inc.crop };
+                }
+
+                const mergedStates = [...cur.states];
+                inc.states.forEach(incState => {
+                    const existingIdx = mergedStates.findIndex(s =>
+                        isSameStateName(s.name, incState.name) || (s.id && incState.id && s.id === incState.id)
+                    );
+                    if (existingIdx !== -1) {
+                        const ex = mergedStates[existingIdx];
+                        mergedStates[existingIdx] = {
+                            ...ex,
+                            id: incState.id ?? ex.id,
+                            startFrame: hasExplicitFrameRanges ? incState.startFrame : ex.startFrame,
+                            endFrame: hasExplicitFrameRanges ? incState.endFrame : ex.endFrame,
+                            frameSkip: incState.frameSkip ?? ex.frameSkip,
+                            customFrames: incState.customFrames ? [...incState.customFrames] : ex.customFrames,
+                            crop: incState.crop ? { ...incState.crop } : ex.crop,
+                            frameWidth: incState.frameWidth ?? ex.frameWidth,
+                            frameHeight: incState.frameHeight ?? ex.frameHeight
+                        };
+                    } else {
+                        mergedStates.push({ ...incState });
+                    }
+                });
+                cur.states = mergedStates;
+                syncBackwardCompatFields(cur);
+                return { config: cur, detectedVersion, hasExplicitFrameRanges, mode };
+            }
+
+            // 4. 스마트 병합 모드 (smart - 기본값)
+            // 슬라이서 프레임/수동편집(customFrames)/크롭과 프롬프트 정보를 모두 보존하며 지능적으로 통합
+            if (inc.characterId) cur.characterId = inc.characterId;
+            if (inc.videoName) cur.videoName = inc.videoName;
+            if (incomingRawConfig.fps) cur.fps = inc.fps;
+            if (incomingRawConfig.masterPrompt || incomingRawConfig.prompt) {
+                cur.masterPrompt = inc.masterPrompt;
+            }
+            if (incomingRawConfig.chromaKey || incomingRawConfig.chromaColor) {
+                cur.chromaKey = { ...inc.chromaKey };
+            }
+            if (incomingRawConfig.crop) {
+                cur.crop = { ...inc.crop };
+            }
+            if (incomingRawConfig.audioSpecifications) {
+                cur.audioSpecifications = { ...inc.audioSpecifications };
+            }
+
+            const rawStates = Array.isArray(incomingRawConfig.states) ? incomingRawConfig.states : [];
+            const updatedStates = [];
+
+            inc.states.forEach((incState, idx) => {
+                const rawState = rawStates[idx] || {};
+                const existing = cur.states.find(s => isSameStateName(s.name, incState.name));
+
+                if (existing) {
+                    const useIncomingFrames = hasExplicitFrameRanges && rawState.startFrame !== undefined && rawState.endFrame !== undefined;
+                    const startFrame = useIncomingFrames ? incState.startFrame : existing.startFrame;
+                    const endFrame = useIncomingFrames ? incState.endFrame : existing.endFrame;
+                    const frameSkip = rawState.frameSkip !== undefined ? incState.frameSkip : (existing.frameSkip || incState.frameSkip || 1);
+
+                    // customFrames: 새 파일에 customFrames가 있으면 사용, 없고 구간이 동일하면 기존 customFrames 유지
+                    let customFrames = null;
+                    if (Array.isArray(rawState.customFrames) && rawState.customFrames.length > 0) {
+                        customFrames = [...incState.customFrames];
+                    } else if (existing.customFrames && existing.startFrame === startFrame && existing.endFrame === endFrame) {
+                        customFrames = [...existing.customFrames];
+                    }
+
+                    const sCrop = rawState.crop ? { ...incState.crop } : (existing.crop ? { ...existing.crop } : { ...incState.crop });
+                    const fw = rawState.frameWidth !== undefined ? incState.frameWidth : (existing.frameWidth ?? incState.frameWidth);
+                    const fh = rawState.frameHeight !== undefined ? incState.frameHeight : (existing.frameHeight ?? incState.frameHeight);
+
+                    updatedStates.push({
+                        id: rawState.id !== undefined ? incState.id : (existing.id ?? (idx + 1)),
+                        name: incState.name,
+                        startFrame,
+                        endFrame,
+                        frameSkip,
+                        loop: rawState.loop !== undefined ? incState.loop : existing.loop,
+                        action: rawState.action || existing.action || incState.action,
+                        status: rawState.status || existing.status || incState.status,
+                        statePrompt: rawState.statePrompt || existing.statePrompt || incState.statePrompt,
+                        locked: rawState.locked !== undefined ? incState.locked : existing.locked,
+                        customFrames,
+                        crop: sCrop,
+                        frameWidth: fw,
+                        frameHeight: fh
+                    });
+                } else {
+                    updatedStates.push({
+                        ...incState,
+                        id: incState.id ?? (idx + 1)
+                    });
+                }
+            });
+
+            // 기존 상태 중 새 파일에 없던 상태도 스마트 병합에서는 보존 (손실 방지)
+            cur.states.forEach(existingState => {
+                const alreadyIncluded = updatedStates.some(us => isSameStateName(us.name, existingState.name));
+                if (!alreadyIncluded) {
+                    updatedStates.push({
+                        ...existingState,
+                        id: updatedStates.length + 1
+                    });
+                }
+            });
+
+            cur.states = updatedStates;
+            syncBackwardCompatFields(cur);
+            return { config: cur, detectedVersion, hasExplicitFrameRanges, mode };
+        }
+
+        // --- LocalStorage 자동 저장/복원 및 기본 프리셋 초기화 ---
+        const PROJECT_STORAGE_KEY = 'movieToSprite_projectConfig_v3';
+
+        function saveConfigToLocalStorage() {
+            try {
+                localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(projectConfig));
+            } catch (e) {
+                console.warn('Could not save projectConfig to localStorage:', e);
+            }
+        }
+
+        function loadConfigFromLocalStorage() {
+            try {
+                const saved = localStorage.getItem(PROJECT_STORAGE_KEY);
+                if (!saved) return false;
+                const parsed = JSON.parse(saved);
+                if (!parsed || !parsed.characterId || !Array.isArray(parsed.states)) return false;
+
+                // 만약 예전 초기 기본값(idle 0~30, walk 31~60 2개 상태만 있던 초기 데이터)이면 최신 v3 기본 프리셋으로 업그레이드
+                const isOldTwoStateDefault = parsed.states.length === 2
+                    && parsed.states[0].name === 'idle' && parsed.states[0].endFrame === 30
+                    && parsed.states[1].name === 'walk' && parsed.states[1].endFrame === 60;
+                if (isOldTwoStateDefault) {
+                    projectConfig = JSON.parse(JSON.stringify(DEFAULT_PROJECT_PRESET));
+                    return false;
+                }
+
+                const { config } = upgradeToSchemaV3(parsed, DEFAULT_PROJECT_PRESET);
+                projectConfig = config;
+                return true;
+            } catch (e) {
+                console.warn('Could not restore projectConfig from localStorage:', e);
+                return false;
+            }
+        }
+
+        function resetToDefaultProjectPreset() {
+            if (!confirm("프로젝트 설정을 기본 프리셋(dajung_NeoMaid_2d v3)으로 초기화하시겠습니까?\n(현재 브라우저에 임시 저장된 작업 내역이 기본값으로 재설정됩니다.)")) {
+                return;
+            }
+            try {
+                localStorage.removeItem(PROJECT_STORAGE_KEY);
+            } catch (e) {}
+
+            projectConfig = JSON.parse(JSON.stringify(DEFAULT_PROJECT_PRESET));
+            activeStateIndex = 0;
+            normalizeConfigStatesV3();
+
+            const activeState = projectConfig.states[0];
+            if (activeState && activeState.crop) {
+                projectConfig.crop = { ...activeState.crop };
+            }
+
+            syncUIInputs();
+            recalculateTotalFrames();
+            updateTimelineRuler();
+            onActiveStateChanged();
+            renderPromptStates();
+            updateJsonPreview();
+            invalidateFrameCache();
+            if (videoBlobUrl) {
+                triggerBatchExtract();
+            }
+            showToastNotification("기본 프리셋(dajung_NeoMaid_2d v3)으로 초기화되었습니다.");
         }
 
         function syncUIInputs() {
@@ -2708,7 +3347,10 @@
 
         // --- Onload Initialization ---
         window.addEventListener('DOMContentLoaded', () => {
+            loadConfigFromLocalStorage();
             normalizeConfigStates();
+            recalculateTotalFrames();
+            updateTimelineRuler();
             syncUIInputs();
             updateFrameDimensionInputsState();
             updatePresetButtonsUI();
@@ -2719,6 +3361,9 @@
 
             initSourcePreviewBg();
             renderStates();
+            renderPromptStates();
+            updateTimelineHandles();
+            onActiveStateChanged();
             updateJsonPreview();
             setupPlaybackLogic();
             setupPanelResizers();
@@ -3322,20 +3967,6 @@
             }
         }
 
-        function onActiveStateChanged() {
-            updateTimelineHandles();
-            renderStates();
-            updateCenterPreview();
-            // Auto-extract frames for the newly active state if not yet cached
-            if (videoBlobUrl) {
-                const state = projectConfig.states[activeStateIndex];
-                if (state && !hasAllVeFramesForState(state)) {
-                    extractActiveStateFramesInBackground();
-                }
-            }
-        }
-
-
         // --- Check if all frames for a state are already cached ---
         function hasAllVeFramesForState(state) {
             if (!state) return false;
@@ -3743,6 +4374,27 @@
             if (overlayEl) {
                 overlayEl.addEventListener('click', onCanvasPipetteClick);
             }
+
+            // Mouse wheel horizontal scroll support for storyboard & filmstrip
+            const storyboardScrollEl = document.getElementById('storyboardContainer');
+            if (storyboardScrollEl) {
+                storyboardScrollEl.addEventListener('wheel', (e) => {
+                    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                        e.preventDefault();
+                        storyboardScrollEl.scrollLeft += e.deltaY;
+                    }
+                }, { passive: false });
+            }
+
+            const filmstripScrollEl = document.getElementById('centerFrameFilmstrip');
+            if (filmstripScrollEl) {
+                filmstripScrollEl.addEventListener('wheel', (e) => {
+                    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                        e.preventDefault();
+                        filmstripScrollEl.scrollLeft += e.deltaY;
+                    }
+                }, { passive: false });
+            }
         }
 
         // --- Event Listeners for Prompt Configurator ---
@@ -3811,9 +4463,17 @@
         // --- Recalculate frame statistics ---
         function recalculateTotalFrames() {
             if (videoDuration > 0) {
-                totalFrames = Math.floor(videoDuration * projectConfig.fps);
+                totalFrames = Math.floor(videoDuration * (projectConfig.fps || 30));
             } else {
-                totalFrames = 100;
+                let maxEnd = 100;
+                if (projectConfig && Array.isArray(projectConfig.states)) {
+                    projectConfig.states.forEach(s => {
+                        if (s && s.endFrame !== undefined && (parseInt(s.endFrame) + 1) > maxEnd) {
+                            maxEnd = parseInt(s.endFrame) + 1;
+                        }
+                    });
+                }
+                totalFrames = maxEnd;
             }
         }
 
@@ -4053,104 +4713,58 @@
             reader.readAsText(file);
         }
 
-        // [신버전 v3] 상태별 독립 크롭/해상도/ID 및 CSV 호환 지원 JSON 로드 함수
+        // [신버전 v3] 상태별 독립 크롭/해상도/ID, 구버전(v0~v2) 자동 마이그레이션, 4가지 병합 모드 및 CSV 호환 지원 JSON 로드 함수
         function loadProjectJSONV3(e) {
             const file = e.target.files[0];
             if (!file) return;
+
+            const modeSelect = document.getElementById('jsonLoadModeSelect');
+            const selectedMode = modeSelect ? modeSelect.value : 'smart';
 
             const reader = new FileReader();
             reader.onload = function (event) {
                 try {
                     const loadedConfig = JSON.parse(event.target.result);
-                    if (loadedConfig.characterId) {
-                        const isLegacyPromptOnly = loadedConfig.states && loadedConfig.states.some(s => s.startFrame === undefined || s.endFrame === undefined);
-
-                        if (isLegacyPromptOnly) {
-                            const incomingStates = loadedConfig.states || [];
-                            const updatedStates = [];
-                            incomingStates.forEach((incomingState, idx) => {
-                                const existing = projectConfig.states.find(s => s.name === incomingState.name);
-                                if (existing) {
-                                    updatedStates.push({
-                                        ...incomingState,
-                                        id: existing.id ?? (idx + 1),
-                                        startFrame: existing.startFrame,
-                                        endFrame: existing.endFrame,
-                                        customFrames: existing.customFrames ? [...existing.customFrames] : (incomingState.customFrames ? [...incomingState.customFrames] : null),
-                                        crop: existing.crop ? { ...existing.crop } : (incomingState.crop ? { ...incomingState.crop } : { ...projectConfig.crop }),
-                                        frameWidth: existing.frameWidth ?? incomingState.frameWidth,
-                                        frameHeight: existing.frameHeight ?? incomingState.frameHeight
-                                    });
-                                } else {
-                                    let lastEndFrame = -1;
-                                    projectConfig.states.forEach(s => {
-                                        if (s.endFrame > lastEndFrame) lastEndFrame = s.endFrame;
-                                    });
-                                    updatedStates.forEach(s => {
-                                        if (s.endFrame > lastEndFrame) lastEndFrame = s.endFrame;
-                                    });
-
-                                    const frameDuration = projectConfig.fps || 30;
-                                    const newStart = lastEndFrame + 1;
-                                    const newEnd = newStart + frameDuration - 1;
-
-                                    updatedStates.push({
-                                        ...incomingState,
-                                        id: idx + 1,
-                                        startFrame: Math.max(0, newStart),
-                                        endFrame: Math.max(0, newEnd),
-                                        customFrames: incomingState.customFrames ? [...incomingState.customFrames] : null,
-                                        crop: incomingState.crop ? { ...incomingState.crop } : { ...projectConfig.crop },
-                                        frameWidth: incomingState.frameWidth,
-                                        frameHeight: incomingState.frameHeight
-                                    });
-                                }
-                            });
-
-                            projectConfig.characterId = loadedConfig.characterId;
-                            if (loadedConfig.chromaColor) projectConfig.chromaKey.color = loadedConfig.chromaColor;
-                            if (loadedConfig.tolerance !== undefined) projectConfig.chromaKey.tolerance = parseInt(loadedConfig.tolerance);
-                            if (loadedConfig.softEdge !== undefined) projectConfig.chromaKey.softEdge = parseFloat(loadedConfig.softEdge);
-                            projectConfig.states = updatedStates;
-
-                            if (loadedConfig.masterPrompt) projectConfig.masterPrompt = loadedConfig.masterPrompt;
-                            if (loadedConfig.audioSpecifications) projectConfig.audioSpecifications = loadedConfig.audioSpecifications;
-                            if (loadedConfig.cclNoise !== undefined) projectConfig.chromaKey.cclNoise = loadedConfig.cclNoise;
-
-                            showToastNotification("프롬프트 설정 정보를 성공적으로 연동했습니다!");
-                        } else {
-                            projectConfig = {
-                                ...projectConfig,
-                                ...loadedConfig
-                            };
-                            showToastNotification("프로젝트 설정을 성공적으로 불렀습니다!");
-                        }
-
-                        if (!projectConfig.crop) {
-                            projectConfig.crop = { x: 0.5, y: 0.5, width: 1.0, height: 1.0 };
-                        }
-                        if (projectConfig.crop.size !== undefined && projectConfig.crop.width === undefined) {
-                            projectConfig.crop.width = projectConfig.crop.size;
-                            projectConfig.crop.height = projectConfig.crop.size;
-                        }
-                        if (projectConfig.crop.width === undefined) projectConfig.crop.width = 1.0;
-                        if (projectConfig.crop.height === undefined) projectConfig.crop.height = 1.0;
+                    if (loadedConfig && (loadedConfig.characterId || Array.isArray(loadedConfig.states))) {
+                        syncActiveStateCrop();
+                        const mergeResult = mergeProjectConfigs(projectConfig, loadedConfig, selectedMode);
+                        projectConfig = mergeResult.config;
 
                         normalizeConfigStatesV3();
-                        activeStateIndex = 0;
+                        if (activeStateIndex >= projectConfig.states.length) {
+                            activeStateIndex = 0;
+                        }
+
+                        const activeState = projectConfig.states[activeStateIndex];
+                        if (activeState && activeState.crop) {
+                            projectConfig.crop = { ...activeState.crop };
+                        }
+
                         syncUIInputs();
                         recalculateTotalFrames();
                         updateTimelineRuler();
-                        renderStates();
-                        updateTimelineHandles();
+                        onActiveStateChanged();
+                        renderPromptStates();
                         updateJsonPreview();
                         invalidateFrameCache();
                         triggerBatchExtract();
+
+                        const modeLabels = {
+                            smart: '스마트 병합',
+                            replace: '전체 덮어쓰기',
+                            promptOnly: '프롬프트만 갱신',
+                            slicerOnly: '슬라이서만 갱신'
+                        };
+                        const modeText = modeLabels[selectedMode] || selectedMode;
+                        const verText = `v${mergeResult.detectedVersion}→v3`;
+                        showToastNotification(`[${verText} | ${modeText}] '${file.name}' 설정(${projectConfig.states.length}개 상태)이 연동되었습니다!`);
                     } else {
                         alert("올바르지 않은 JSON 설정 파일 구조입니다.");
                     }
                 } catch (err) {
                     alert("JSON 설정 로드 실패: " + err.message);
+                } finally {
+                    e.target.value = '';
                 }
             };
             reader.readAsText(file);
@@ -4165,7 +4779,8 @@
         function saveProjectJSON() {
             // Keep active state crop in sync with root crop before saving
             syncActiveStateCrop();
-            projectConfig.schemaVersion = 3;
+            syncBackwardCompatFields(projectConfig);
+            saveConfigToLocalStorage();
 
             const dataStr = JSON.stringify(projectConfig, null, 2);
             const blob = new Blob([dataStr], { type: "application/json" });
@@ -4177,6 +4792,7 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            showToastNotification(`'${projectConfig.characterId}_project.json' (v3 상호호환 포맷) 저장이 완료되었습니다.`);
         }
 
         // --- CSV Generator, Exporter & Importer ---
@@ -4279,8 +4895,8 @@
                         const statusName = parts[statusCol].toLowerCase();
                         if (!statusName) continue;
 
-                        // Find matching state in projectConfig
-                        let state = projectConfig.states.find(s => s.name === statusName);
+                        // Find matching state in projectConfig (supports alias matching such as range attack <-> range_attack)
+                        let state = projectConfig.states.find(s => isSameStateName(s.name, statusName));
                         // Also try match by ID if given
                         if (!state && idCol !== -1 && parts[idCol]) {
                             const parsedId = parseInt(parts[idCol]);
@@ -4307,6 +4923,7 @@
                             if (hrCol !== -1 && parts[hrCol] && !isNaN(parseFloat(parts[hrCol]))) {
                                 state.crop.height = Math.max(0.05, Math.min(1, parseFloat(parts[hrCol])));
                             }
+                            state.crop.size = +(((state.crop.width ?? 1.0) + (state.crop.height ?? 1.0)) / 2).toFixed(4);
 
                             if (wCol !== -1 && parts[wCol] && !isNaN(parseFloat(parts[wCol]))) {
                                 state.frameWidth = parseFloat(parts[wCol]);
@@ -4329,7 +4946,8 @@
                     }
                     syncUIInputs();
                     updateVideoCropOverlay();
-                    renderStates();
+                    onActiveStateChanged();
+                    renderPromptStates();
                     updateJsonPreview();
                     invalidateFrameCache();
                     triggerBatchExtract();
@@ -4337,6 +4955,8 @@
                     showToastNotification(`CSV로부터 ${matchCount}개 상태의 크롭 및 메타데이터 설정을 성공적으로 동기화했습니다!`);
                 } catch (err) {
                     alert("CSV 불러오기 실패: " + err.message);
+                } finally {
+                    e.target.value = '';
                 }
             };
             reader.readAsText(file);
@@ -4351,6 +4971,7 @@
                 curState.crop.y = projectConfig.crop.y;
                 curState.crop.width = projectConfig.crop.width;
                 curState.crop.height = projectConfig.crop.height;
+                curState.crop.size = +(((projectConfig.crop.width ?? 1.0) + (projectConfig.crop.height ?? 1.0)) / 2).toFixed(4);
             }
         }
 
@@ -4623,7 +5244,8 @@
         function updatePresetButtonsUI() {
             const buttons = document.querySelectorAll('.preset-res-btn');
             buttons.forEach(btn => {
-                const resVal = parseInt(btn.getAttribute('data-res'));
+                const rawAttr = btn.getAttribute('data-res');
+                const resVal = rawAttr === 'native' ? 'native' : parseInt(rawAttr);
                 if (resVal === baseFrameResolution && isAutoFrameAspectMatch) {
                     btn.style.backgroundColor = 'var(--accent-color)';
                     btn.style.color = '#ffffff';
@@ -4636,6 +5258,99 @@
             });
         }
 
+        function getEffectiveStateCropSize(stateOrIndex = null) {
+            if (videoWidth > 0 && videoHeight > 0) {
+                return getCropRect(stateOrIndex);
+            }
+            let targetState = null;
+            if (typeof stateOrIndex === 'number') {
+                targetState = projectConfig.states[stateOrIndex];
+            } else if (stateOrIndex && typeof stateOrIndex === 'object') {
+                targetState = stateOrIndex;
+            } else {
+                targetState = projectConfig.states[activeStateIndex];
+            }
+            if (targetState && targetState.frameWidth > 0 && targetState.frameHeight > 0) {
+                return {
+                    sx: 0,
+                    sy: 0,
+                    sw: Math.max(8, Math.round(targetState.frameWidth)),
+                    sh: Math.max(8, Math.round(targetState.frameHeight))
+                };
+            }
+            const cropSource = targetState?.crop || projectConfig.crop || { x: 0.5, y: 0.5, width: 1.0, height: 1.0 };
+            const cropW = cropSource.width ?? cropSource.size ?? 1.0;
+            const cropH = cropSource.height ?? cropSource.size ?? 1.0;
+            return {
+                sx: 0,
+                sy: 0,
+                sw: Math.max(8, Math.round(1080 * cropW)),
+                sh: Math.max(8, Math.round(1080 * cropH))
+            };
+        }
+
+        function computeTargetFrameDimensions(stateOrIndex = null, forceBaseRes = false) {
+            let targetState = null;
+            if (typeof stateOrIndex === 'number') {
+                targetState = projectConfig.states[stateOrIndex];
+            } else if (stateOrIndex && typeof stateOrIndex === 'object') {
+                targetState = stateOrIndex;
+            } else {
+                targetState = projectConfig.states[activeStateIndex];
+            }
+
+            const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
+            const applyBaseRes = forceBaseRes || (applyOnGenChk && applyOnGenChk.checked) || isAutoFrameAspectMatch;
+
+            if (applyBaseRes) {
+                const { sw, sh } = getEffectiveStateCropSize(targetState);
+                const aspect = (sw > 0 && sh > 0) ? (sw / sh) : 1;
+                let targetW, targetH;
+
+                if (baseFrameResolution === 'native' || baseFrameAxis === 'native') {
+                    targetW = Math.max(8, Math.round(sw));
+                    targetH = Math.max(8, Math.round(sh));
+                } else {
+                    const numRes = Number(baseFrameResolution) || 128;
+                    if (baseFrameAxis === 'square') {
+                        targetW = numRes;
+                        targetH = numRes;
+                    } else if (baseFrameAxis === 'height') {
+                        targetH = numRes;
+                        targetW = Math.max(8, Math.round(numRes * aspect));
+                    } else if (baseFrameAxis === 'width') {
+                        targetW = numRes;
+                        targetH = Math.max(8, Math.round(numRes / aspect));
+                    } else {
+                        // 자동(긴 축 기준)
+                        if (aspect >= 1) {
+                            targetW = numRes;
+                            targetH = Math.max(8, Math.round(numRes / aspect));
+                        } else {
+                            targetH = numRes;
+                            targetW = Math.max(8, Math.round(numRes * aspect));
+                        }
+                    }
+                }
+                return { fWidth: targetW, fHeight: targetH, useBaseRes: true };
+            }
+
+            const wInput = document.getElementById('frameWidth');
+            const hInput = document.getElementById('frameHeight');
+            const isCurrentActive = (!targetState || targetState === projectConfig.states[activeStateIndex]);
+            const fallbackW = parseInt(wInput?.value) || 128;
+            const fallbackH = parseInt(hInput?.value) || 128;
+
+            const fWidth = isCurrentActive
+                ? (fallbackW || Math.round(targetState?.frameWidth) || 128)
+                : (Math.round(targetState?.frameWidth) || fallbackW || 128);
+            const fHeight = isCurrentActive
+                ? (fallbackH || Math.round(targetState?.frameHeight) || 128)
+                : (Math.round(targetState?.frameHeight) || fallbackH || 128);
+
+            return { fWidth: Math.max(8, fWidth), fHeight: Math.max(8, fHeight), useBaseRes: false };
+        }
+
         function setBaseFrameAxis(axis) {
             baseFrameAxis = axis;
             isAutoFrameAspectMatch = true;
@@ -4643,20 +5358,75 @@
             if (chk) chk.checked = true;
             updateFrameDimensionInputsState();
             syncAutoFrameDimensions(true);
-            const axisLabel = axis === 'height' ? '세로(H)' : (axis === 'width' ? '가로(W)' : '자동(긴 축)');
-            showToastNotification(`기준 축이 [${axisLabel}]으로 변경되었습니다.`);
+            const axisLabels = {
+                height: '세로(H) 기준',
+                width: '가로(W) 기준',
+                auto: '자동(긴 축)',
+                square: '1:1 정사각 고정',
+                native: '원본 크롭(1:1픽셀)'
+            };
+            showToastNotification(`기준 축이 [${axisLabels[axis] || axis}]으로 변경되었습니다.`);
         }
 
         function setBaseFrameResolution(baseRes) {
             baseFrameResolution = baseRes;
+            if (baseRes === 'native') {
+                const axisSel = document.getElementById('baseFrameAxisSelect');
+                if (axisSel && baseFrameAxis === 'square') {
+                    // keep square or switch to native
+                }
+            }
             isAutoFrameAspectMatch = true;
             const chk = document.getElementById('autoFrameAspectMatch');
             if (chk) chk.checked = true;
             updateFrameDimensionInputsState();
             updatePresetButtonsUI();
             syncAutoFrameDimensions(true);
-            const axisLabel = baseFrameAxis === 'height' ? '세로(H)' : (baseFrameAxis === 'width' ? '가로(W)' : '긴 축');
-            showToastNotification(`${axisLabel} 기준 ${baseRes}px로 프레임 크기가 실시간 자동 계산되었습니다.`);
+            const resText = baseRes === 'native' ? '원본 크롭 픽셀' : `${baseRes}px`;
+            showToastNotification(`기본해상도 [${resText}] 기준으로 프레임 크기가 자동 계산되었습니다.`);
+        }
+
+        function onApplyBaseResOnGenerateChange(checkbox) {
+            if (checkbox && checkbox.checked) {
+                syncAutoFrameDimensions(true);
+            } else {
+                const curState = projectConfig.states[activeStateIndex];
+                const wInput = document.getElementById('frameWidth');
+                const hInput = document.getElementById('frameHeight');
+                if (curState && wInput && hInput) {
+                    if (curState.frameWidth) wInput.value = Math.round(curState.frameWidth);
+                    if (curState.frameHeight) hInput.value = Math.round(curState.frameHeight);
+                }
+                if (typeof updateSpriteTextureOptSummary === 'function') {
+                    updateSpriteTextureOptSummary();
+                }
+            }
+            const statusMsg = (checkbox && checkbox.checked)
+                ? '스프라이트 생성 시 선택된 기본해상도로 자동 변환합니다.'
+                : '스프라이트 생성 시 상태별 개별 프레임 크기를 사용합니다.';
+            showToastNotification(statusMsg);
+        }
+
+        function applyBaseResolutionToAllStates() {
+            if (!projectConfig || !Array.isArray(projectConfig.states)) return;
+            projectConfig.states.forEach((state, idx) => {
+                const { fWidth, fHeight } = computeTargetFrameDimensions(state, true);
+                state.frameWidth = fWidth;
+                state.frameHeight = fHeight;
+                if (idx === activeStateIndex) {
+                    const wInput = document.getElementById('frameWidth');
+                    const hInput = document.getElementById('frameHeight');
+                    if (wInput) wInput.value = fWidth;
+                    if (hInput) hInput.value = fHeight;
+                }
+            });
+            renderStates();
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
+            updateJsonPreview();
+            const resLabel = baseFrameResolution === 'native' ? '원본 크롭' : `${baseFrameResolution}p`;
+            showToastNotification(`⚡ 전체 ${projectConfig.states.length}개 상태에 기본해상도(${resLabel})가 일괄 적용되었습니다!`);
         }
 
         function syncAutoFrameDimensions(force = false) {
@@ -4665,41 +5435,19 @@
             const hInput = document.getElementById('frameHeight');
             if (!wInput || !hInput) return;
 
-            const { sw, sh } = getCropRect();
-            if (sw <= 0 || sh <= 0) return;
-
-            const aspect = sw / sh; // width / height
-            let targetW, targetH;
-
-            if (baseFrameAxis === 'height') {
-                // 세로(높이 H)를 baseFrameResolution으로 고정하고 가로(W)를 비율에 맞춤
-                targetH = baseFrameResolution;
-                targetW = Math.max(8, Math.round(baseFrameResolution * aspect));
-            } else if (baseFrameAxis === 'width') {
-                // 가로(폭 W)를 baseFrameResolution으로 고정하고 세로(H)를 비율에 맞춤
-                targetW = baseFrameResolution;
-                targetH = Math.max(8, Math.round(baseFrameResolution / aspect));
-            } else {
-                // 자동(긴 축 기준)
-                if (aspect >= 1) {
-                    // 가로가 더 긴 경우: 가로 폭을 base로
-                    targetW = baseFrameResolution;
-                    targetH = Math.max(8, Math.round(baseFrameResolution / aspect));
-                } else {
-                    // 세로가 더 긴 경우: 세로 높이를 base로
-                    targetH = baseFrameResolution;
-                    targetW = Math.max(8, Math.round(baseFrameResolution * aspect));
-                }
-            }
+            const curState = projectConfig.states[activeStateIndex];
+            const { fWidth: targetW, fHeight: targetH } = computeTargetFrameDimensions(curState, true);
 
             wInput.value = targetW;
             hInput.value = targetH;
-            const curState = projectConfig.states[activeStateIndex];
             if (curState) {
                 curState.frameWidth = targetW;
                 curState.frameHeight = targetH;
             }
             updatePresetButtonsUI();
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
         }
 
         function onFrameDimensionManualInput(source) {
@@ -4717,6 +5465,9 @@
                 const h = parseFloat(hInput.value);
                 if (!isNaN(w) && w > 0) curState.frameWidth = w;
                 if (!isNaN(h) && h > 0) curState.frameHeight = h;
+            }
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
             }
             updateJsonPreview();
         }
@@ -5472,7 +6223,8 @@
             const newEnd = newStart + frameDuration - 1;
 
             projectConfig.states.push({
-                name: name.trim().toLowerCase(),
+                id: projectConfig.states.length + 1,
+                name: normalizeStateNameAlias(name.trim()),
                 startFrame: newStart,
                 endFrame: newEnd,
                 frameSkip: 1,
@@ -5480,12 +6232,19 @@
                 action: `${name} action motion`,
                 status: "stable",
                 statePrompt: `${name} motion, dynamic action`,
-                locked: true
+                locked: true,
+                customFrames: null,
+                crop: { ...projectConfig.crop },
+                frameWidth: parseInt(document.getElementById('frameWidth')?.value) || 128,
+                frameHeight: parseInt(document.getElementById('frameHeight')?.value) || 128
             });
 
+            normalizeConfigStatesV3();
+            recalculateTotalFrames();
+            updateTimelineRuler();
             activeStateIndex = projectConfig.states.length - 1;
-            renderStates();
-            updateTimelineHandles();
+            onActiveStateChanged();
+            renderPromptStates();
             updateJsonPreview();
 
             extractStateFrames(activeStateIndex).then(() => renderStates());
@@ -5503,8 +6262,10 @@
                     activeStateIndex = projectConfig.states.length - 1;
                 }
 
-                renderStates();
-                updateTimelineHandles();
+                recalculateTotalFrames();
+                updateTimelineRuler();
+                onActiveStateChanged();
+                renderPromptStates();
                 updateJsonPreview();
             }
         }
@@ -5563,6 +6324,7 @@
                 btn.textContent = '🔄 상태 이름 교환';
 
                 renderStates();
+                renderPromptStates();
                 updateTimelineHandles();
                 updateJsonPreview();
             }
@@ -5571,10 +6333,15 @@
         // --- Timeline Ruler & drag positioning ---
         function updateTimelineRuler() {
             const ruler = document.getElementById('timelineRuler');
+            if (!ruler) return;
             ruler.innerHTML = '';
 
+            const effectiveDuration = videoDuration > 0
+                ? videoDuration
+                : ((totalFrames || 100) / (projectConfig.fps || 30));
+
             for (let i = 0; i <= 5; i++) {
-                const tickVal = (videoDuration / 5) * i;
+                const tickVal = (effectiveDuration / 5) * i;
                 const span = document.createElement('span');
                 span.textContent = formatTime(tickVal);
                 ruler.appendChild(span);
@@ -5702,9 +6469,28 @@
 
         // --- JSON Live Output ---
         function updateJsonPreview() {
+            syncBackwardCompatFields(projectConfig);
+            saveConfigToLocalStorage();
             const unifiedJSON = JSON.stringify(projectConfig, null, 2);
-            document.getElementById('jsonPreview').textContent = unifiedJSON;
-            document.getElementById('jsonOutput').textContent = unifiedJSON;
+            const previewEl = document.getElementById('jsonPreview');
+            const outputEl = document.getElementById('jsonOutput');
+            if (previewEl) previewEl.textContent = unifiedJSON;
+            if (outputEl) outputEl.textContent = unifiedJSON;
+        }
+
+        function drawFrameToSpriteSheetCell(targetCtx, sourceCanvas, sw, sh, cellX, cellY, fWidth, fHeight) {
+            const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
+            const useSquareFit = (baseFrameAxis === 'square') && ((applyOnGenChk && applyOnGenChk.checked) || isAutoFrameAspectMatch);
+            if (useSquareFit && sw > 0 && sh > 0 && Math.abs((sw / sh) - (fWidth / fHeight)) > 0.01) {
+                const scale = Math.min(fWidth / sw, fHeight / sh);
+                const drawW = Math.round(sw * scale);
+                const drawH = Math.round(sh * scale);
+                const offsetX = cellX + Math.round((fWidth - drawW) / 2);
+                const offsetY = cellY + Math.round((fHeight - drawH) / 2);
+                targetCtx.drawImage(sourceCanvas, 0, 0, sw, sh, offsetX, offsetY, drawW, drawH);
+            } else {
+                targetCtx.drawImage(sourceCanvas, cellX, cellY, fWidth, fHeight);
+            }
         }
 
         // --- Spritesheet Generator Canvas composite ---
@@ -5714,16 +6500,25 @@
                 return;
             }
 
-            const colCount = parseInt(document.getElementById('spriteCols').value) || 8;
-            const fWidth = parseInt(document.getElementById('frameWidth').value) || 128;
-            const fHeight = parseInt(document.getElementById('frameHeight').value) || 128;
+            const activeState = projectConfig.states[activeStateIndex];
+            const { fWidth, fHeight, useBaseRes } = computeTargetFrameDimensions(activeState);
+
+            if (useBaseRes) {
+                const wInput = document.getElementById('frameWidth');
+                const hInput = document.getElementById('frameHeight');
+                if (wInput) wInput.value = fWidth;
+                if (hInput) hInput.value = fHeight;
+                if (activeState) {
+                    activeState.frameWidth = fWidth;
+                    activeState.frameHeight = fHeight;
+                }
+            }
 
             loadingText.textContent = "스프라이트 시트 프레임 추출 중...";
             loadingScreen.style.display = 'flex';
 
             try {
                 let allFrames = [];
-                const activeState = projectConfig.states[activeStateIndex];
                 if (activeState) {
                     const framesList = getStateFramesList(activeState);
                     framesList.forEach(f => {
@@ -5739,19 +6534,14 @@
                     throw new Error("선택된 상태의 프레임 범위가 없습니다.");
                 }
 
-                let finalCols = colCount;
-                const isPo2 = document.getElementById('autoFitPo2').checked;
-                if (isPo2) {
-                    const opt = findOptimalPo2Texture(allFrames.length, fWidth, fHeight);
-                    spritesheetCanvas.width = opt.textureSize;
-                    spritesheetCanvas.height = opt.textureSize;
-                    finalCols = opt.cols;
-                } else {
-                    const rowCount = Math.ceil(allFrames.length / colCount);
-                    spritesheetCanvas.width = colCount * fWidth;
-                    spritesheetCanvas.height = rowCount * fHeight;
-                    finalCols = colCount;
-                }
+                const layout = resolveOptimalSpriteSheetLayout(allFrames.length, fWidth, fHeight);
+                const finalCols = layout.cols;
+                spritesheetCanvas.width = layout.textureWidth;
+                spritesheetCanvas.height = layout.textureHeight;
+
+                const colsInput = document.getElementById('spriteCols');
+                if (colsInput) colsInput.value = finalCols;
+                updateSpriteTextureOptSummary();
 
                 const ctx = spritesheetCanvas.getContext('2d');
                 ctx.clearRect(0, 0, spritesheetCanvas.width, spritesheetCanvas.height);
@@ -5759,7 +6549,7 @@
                 const rendererCanvas = document.getElementById('processingCanvas');
                 const rendererCtx = rendererCanvas.getContext('2d');
 
-                const { sx, sy, sw, sh } = getCropRect();
+                const { sx, sy, sw, sh } = getCropRect(activeState);
                 rendererCanvas.width = sw;
                 rendererCanvas.height = sh;
 
@@ -5781,11 +6571,11 @@
                     const col = i % finalCols;
                     const row = Math.floor(i / finalCols);
 
-                    ctx.drawImage(rendererCanvas, col * fWidth, row * fHeight, fWidth, fHeight);
+                    drawFrameToSpriteSheetCell(ctx, rendererCanvas, sw, sh, col * fWidth, row * fHeight, fWidth, fHeight);
                 }
 
                 loadingScreen.style.display = 'none';
-                alert("스프라이트 시트가 성공적으로 생성되었습니다!");
+                showToastNotification(`스프라이트 시트 생성 완료! (${spritesheetCanvas.width}×${spritesheetCanvas.height}px, 프레임 ${fWidth}×${fHeight}px, ${layout.cols}×${layout.rows} 격자 / ${allFrames.length}f)`);
 
             } catch (err) {
                 loadingScreen.style.display = 'none';
@@ -5801,8 +6591,7 @@
 
             const activeState = projectConfig.states[activeStateIndex];
             const stateSuffix = activeState ? `_${activeState.name}` : '';
-            const fWidth = parseInt(document.getElementById('frameWidth').value) || 128;
-            const fHeight = parseInt(document.getElementById('frameHeight').value) || 128;
+            const { fWidth, fHeight } = computeTargetFrameDimensions(activeState);
             const framesList = activeState ? getStateFramesList(activeState) : [];
             const frameCount = framesList.length;
 
@@ -5827,20 +6616,41 @@
                     projectConfig.crop.y = activeState.crop.y ?? 0.5;
                     projectConfig.crop.width = activeState.crop.width ?? 1.0;
                     projectConfig.crop.height = activeState.crop.height ?? 1.0;
+                    projectConfig.crop.size = +(((projectConfig.crop.width ?? 1.0) + (projectConfig.crop.height ?? 1.0)) / 2).toFixed(4);
                 }
                 syncUIInputs();
                 updateVideoCropOverlay();
 
-                // 2. 상태별 frameWidth, frameHeight 복원
-                const wInput = document.getElementById('frameWidth');
-                const hInput = document.getElementById('frameHeight');
-                if (activeState.frameWidth && wInput) wInput.value = activeState.frameWidth;
-                if (activeState.frameHeight && hInput) hInput.value = activeState.frameHeight;
+                // 2. 상태별 frameWidth, frameHeight 복원 또는 기본해상도 동기화
+                const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
+                if ((applyOnGenChk && applyOnGenChk.checked) || isAutoFrameAspectMatch) {
+                    const { fWidth, fHeight } = computeTargetFrameDimensions(activeState, true);
+                    const wInput = document.getElementById('frameWidth');
+                    const hInput = document.getElementById('frameHeight');
+                    if (wInput) wInput.value = fWidth;
+                    if (hInput) hInput.value = fHeight;
+                } else {
+                    const wInput = document.getElementById('frameWidth');
+                    const hInput = document.getElementById('frameHeight');
+                    if (activeState.frameWidth && wInput) wInput.value = Math.round(activeState.frameWidth);
+                    if (activeState.frameHeight && hInput) hInput.value = Math.round(activeState.frameHeight);
+                }
 
                 // 3. 비디오 재생 위치 동기화
                 if (previewVideo.duration) {
                     previewVideo.currentTime = activeState.startFrame / projectConfig.fps;
                 }
+            }
+
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
+
+            updateCenterPreview();
+
+            // 4. 비디오 로드 상태에서 현재 활성 상태 프레임 백그라운드 추출
+            if (videoBlobUrl && activeState && !hasAllVeFramesForState(activeState)) {
+                extractActiveStateFramesInBackground();
             }
 
             const cards = storyboardContainer.querySelectorAll('.state-storyboard-card');
@@ -6184,9 +6994,10 @@
                 if (activeStateIndex >= projectConfig.states.length) {
                     activeStateIndex = projectConfig.states.length - 1;
                 }
-                renderStates();
+                recalculateTotalFrames();
+                updateTimelineRuler();
+                onActiveStateChanged();
                 renderPromptStates();
-                updateTimelineHandles();
                 updateJsonPreview();
             }
         }
@@ -6223,32 +7034,47 @@
                 const template = STATE_PRESETS[nextKey];
 
                 newState = {
+                    id: currentCount + 1,
                     name: template.name,
                     startFrame: newStart,
                     endFrame: newEnd,
+                    frameSkip: 1,
                     loop: template.loop,
                     action: template.action,
                     status: template.status,
                     statePrompt: template.statePrompt,
-                    locked: true
+                    locked: true,
+                    customFrames: null,
+                    crop: { ...projectConfig.crop },
+                    frameWidth: parseInt(document.getElementById('frameWidth')?.value) || 128,
+                    frameHeight: parseInt(document.getElementById('frameHeight')?.value) || 128
                 };
             } else {
                 const customCount = projectConfig.states.length - PRESET_SEQUENCE.length + 1;
                 const padIndex = customCount < 10 ? `0${customCount}` : customCount;
 
                 newState = {
+                    id: currentCount + 1,
                     name: `action_${padIndex}`,
                     startFrame: newStart,
                     endFrame: newEnd,
+                    frameSkip: 1,
                     loop: false,
                     action: `custom action sequence ${customCount}`,
                     status: "experimental",
                     statePrompt: `custom action gesture, dynamic frame ${customCount}`,
-                    locked: false
+                    locked: false,
+                    customFrames: null,
+                    crop: { ...projectConfig.crop },
+                    frameWidth: parseInt(document.getElementById('frameWidth')?.value) || 128,
+                    frameHeight: parseInt(document.getElementById('frameHeight')?.value) || 128
                 };
             }
 
             projectConfig.states.push(newState);
+            normalizeConfigStatesV3();
+            recalculateTotalFrames();
+            updateTimelineRuler();
             renderStates();
             renderPromptStates();
             updateJsonPreview();
@@ -6288,17 +7114,26 @@
             const newEnd = newStart + frameDuration - 1;
 
             const autoState = {
+                id: projectConfig.states.length + 1,
                 name: `${baseName}_${padZeroIndex}`,
                 startFrame: newStart,
                 endFrame: newEnd,
+                frameSkip: lastState.frameSkip || 1,
                 loop: lastState.loop,
                 action: `${lastState.action} combo sequence ${nextIndex}`,
                 status: "experimental",
                 statePrompt: `${lastState.statePrompt}, combo chain follow-up, consecutive frame`,
-                locked: false
+                locked: false,
+                customFrames: null,
+                crop: lastState.crop ? { ...lastState.crop } : { ...projectConfig.crop },
+                frameWidth: lastState.frameWidth || 128,
+                frameHeight: lastState.frameHeight || 128
             };
 
             projectConfig.states.push(autoState);
+            normalizeConfigStatesV3();
+            recalculateTotalFrames();
+            updateTimelineRuler();
             renderStates();
             renderPromptStates();
             updateJsonPreview();
@@ -6321,16 +7156,25 @@
             const newEnd = newStart + frameDuration - 1;
 
             const newState = {
+                id: projectConfig.states.length + 1,
                 name: "custom_state",
                 startFrame: newStart,
                 endFrame: newEnd,
+                frameSkip: 1,
                 loop: false,
                 action: "describe action here",
                 status: "experimental",
                 statePrompt: "action related tags here",
-                locked: false
+                locked: false,
+                customFrames: null,
+                crop: { ...projectConfig.crop },
+                frameWidth: parseInt(document.getElementById('frameWidth')?.value) || 128,
+                frameHeight: parseInt(document.getElementById('frameHeight')?.value) || 128
             };
             projectConfig.states.push(newState);
+            normalizeConfigStatesV3();
+            recalculateTotalFrames();
+            updateTimelineRuler();
             renderStates();
             renderPromptStates();
             updateJsonPreview();
@@ -6339,14 +7183,19 @@
         }
 
         function copyJSON() {
-            const text = document.getElementById('jsonOutput').textContent;
+            syncActiveStateCrop();
+            syncBackwardCompatFields(projectConfig);
+            const text = JSON.stringify(projectConfig, null, 2);
             navigator.clipboard.writeText(text).then(() => {
-                alert("설정 JSON이 클립보드에 복사되었습니다!");
+                showToastNotification("설정 JSON이 클립보드에 복사되었습니다!");
             }).catch(err => alert("복사 실패: " + err));
         }
 
         function downloadJSON() {
-            const text = document.getElementById('jsonOutput').textContent;
+            syncActiveStateCrop();
+            syncBackwardCompatFields(projectConfig);
+            saveConfigToLocalStorage();
+            const text = JSON.stringify(projectConfig, null, 2);
             const blob = new Blob([text], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -6356,6 +7205,7 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            showToastNotification(`'${projectConfig.characterId}_config.json' (v3 상호호환 포맷) 저장이 완료되었습니다.`);
         }
 
         // --- AI Image-to-Prompt Extractor Logic ---
@@ -6976,10 +7826,16 @@ ${mappingsYaml}  m_Events: []
             updateJsonPreview();
             if (index === activeStateIndex) {
                 updateTimelineHandles();
+                if (typeof updateSpriteTextureOptSummary === 'function') {
+                    updateSpriteTextureOptSummary();
+                }
             }
             invalidateFrameCacheForIndex(index);
             extractStateFrames(index).then(() => {
                 renderStates();
+                if (typeof updateSpriteTextureOptSummary === 'function') {
+                    updateSpriteTextureOptSummary();
+                }
             });
         }
 
@@ -6998,6 +7854,9 @@ ${mappingsYaml}  m_Events: []
                 if (skipInput) skipInput.value = skipVal;
             }
 
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
             updateJsonPreview();
             invalidateFrameCache();
             triggerBatchExtract();
@@ -7005,26 +7864,218 @@ ${mappingsYaml}  m_Events: []
             showToastNotification(`모든 상태에 프레임 건너뛰기 ${skipVal}배수 설정이 일괄 적용되었습니다.`);
         }
 
-        // --- Power-of-Two (2^n) Texture Packing Helpers ---
-        function onAutoFitPo2Change(checkbox) {
-            const colsInput = document.getElementById('spriteCols');
-            if (checkbox.checked) {
-                colsInput.disabled = true;
-                colsInput.style.opacity = '0.5';
+        // --- 1:1 Square & Power-of-Two (2^n) Texture Packing Helpers ---
+        function findOptimal1to1Texture(frameCount, fw, fh) {
+            const N = Math.max(1, parseInt(frameCount) || 1);
+            const cellW = Math.max(1, parseInt(fw) || 128);
+            const cellH = Math.max(1, parseInt(fh) || 128);
 
-                // Trigger auto fit calculation
-                const activeState = projectConfig.states[activeStateIndex];
-                if (activeState) {
-                    const framesList = getStateFramesList(activeState);
-                    const fw = parseInt(document.getElementById('frameWidth').value) || 128;
-                    const fh = parseInt(document.getElementById('frameHeight').value) || 128;
-                    const opt = findOptimalPo2Texture(framesList.length, fw, fh);
-                    colsInput.value = opt.cols;
+            let bestCols = Math.ceil(Math.sqrt(N));
+            let bestRows = Math.ceil(N / bestCols);
+            let minScore = Infinity;
+
+            for (let cols = 1; cols <= N; cols++) {
+                const rows = Math.ceil(N / cols);
+                const gridW = cols * cellW;
+                const gridH = rows * cellH;
+                const squareSize = Math.max(gridW, gridH);
+                const aspectDiff = Math.abs(Math.log((gridW || 1) / (gridH || 1)));
+                const emptySlots = (cols * rows) - N;
+                const landscapeBonus = cols >= rows ? 0 : 0.0005;
+
+                // Prioritize smallest 1:1 bounding square first, then closest to 1:1 aspect ratio, then fewest empty cells
+                const score = (squareSize * 1000) + (aspectDiff * 100) + (emptySlots * 2) + landscapeBonus;
+                if (score < minScore) {
+                    minScore = score;
+                    bestCols = cols;
+                    bestRows = rows;
                 }
-            } else {
-                colsInput.disabled = false;
-                colsInput.style.opacity = '1';
             }
+
+            const gridWidth = bestCols * cellW;
+            const gridHeight = bestRows * cellH;
+            const squareSize = Math.max(gridWidth, gridHeight);
+
+            return {
+                cols: bestCols,
+                rows: bestRows,
+                gridWidth: gridWidth,
+                gridHeight: gridHeight,
+                squareSize: squareSize,
+                textureSize: squareSize
+            };
+        }
+
+        function findOptimalPo2Texture(frameCount, fw, fh) {
+            const N = Math.max(1, parseInt(frameCount) || 1);
+            const cellW = Math.max(1, parseInt(fw) || 128);
+            const cellH = Math.max(1, parseInt(fh) || 128);
+
+            let t = 2;
+            const minSize = Math.max(cellW, cellH);
+            while (t < minSize) {
+                t *= 2;
+            }
+
+            while (t <= 8192) {
+                const maxCols = Math.floor(t / cellW);
+                const maxRows = Math.floor(t / cellH);
+                if (maxCols * maxRows >= N) {
+                    // Within this 2^n x 2^n square texture, choose cols x rows closest to 1:1 square
+                    let bestCols = maxCols;
+                    let bestRows = Math.ceil(N / maxCols);
+                    let bestScore = Infinity;
+
+                    for (let c = 1; c <= maxCols; c++) {
+                        const r = Math.ceil(N / c);
+                        if (r <= maxRows) {
+                            const gw = c * cellW;
+                            const gh = r * cellH;
+                            const aspectDiff = Math.abs(Math.log((gw || 1) / (gh || 1)));
+                            const emptySlots = (c * r) - N;
+                            const landscapeBonus = c >= r ? 0 : 0.001;
+                            const score = (aspectDiff * 100) + (emptySlots * 1.5) + landscapeBonus;
+                            if (score < bestScore) {
+                                bestScore = score;
+                                bestCols = c;
+                                bestRows = r;
+                            }
+                        }
+                    }
+
+                    return {
+                        textureSize: t,
+                        cols: bestCols,
+                        rows: bestRows,
+                        gridWidth: bestCols * cellW,
+                        gridHeight: bestRows * cellH
+                    };
+                }
+                t *= 2;
+            }
+
+            const fallbackCols = Math.max(1, Math.floor(8192 / cellW));
+            const fallbackRows = Math.ceil(N / fallbackCols);
+            return {
+                textureSize: 8192,
+                cols: fallbackCols,
+                rows: fallbackRows,
+                gridWidth: fallbackCols * cellW,
+                gridHeight: fallbackRows * cellH
+            };
+        }
+
+        function resolveOptimalSpriteSheetLayout(frameCount, fw, fh, manualColsOverride = null) {
+            const N = Math.max(1, parseInt(frameCount) || 1);
+            const cellW = Math.max(1, parseInt(fw) || 128);
+            const cellH = Math.max(1, parseInt(fh) || 128);
+
+            const po2Chk = document.getElementById('autoFitPo2');
+            const sqChk = document.getElementById('autoFitSquare1to1');
+            const isPo2 = po2Chk ? po2Chk.checked : false;
+            const isSquare1to1 = sqChk ? sqChk.checked : false;
+
+            if (isPo2) {
+                const opt = findOptimalPo2Texture(N, cellW, cellH);
+                return {
+                    mode: 'po2',
+                    cols: opt.cols,
+                    rows: opt.rows,
+                    textureWidth: opt.textureSize,
+                    textureHeight: opt.textureSize,
+                    gridWidth: opt.gridWidth,
+                    gridHeight: opt.gridHeight
+                };
+            }
+
+            if (isSquare1to1) {
+                const opt = findOptimal1to1Texture(N, cellW, cellH);
+                return {
+                    mode: '1to1',
+                    cols: opt.cols,
+                    rows: opt.rows,
+                    textureWidth: opt.squareSize,
+                    textureHeight: opt.squareSize,
+                    gridWidth: opt.gridWidth,
+                    gridHeight: opt.gridHeight
+                };
+            }
+
+            const colsInput = document.getElementById('spriteCols');
+            const manualCols = Math.max(1, parseInt(manualColsOverride ?? colsInput?.value) || 4);
+            const manualRows = Math.max(1, Math.ceil(N / manualCols));
+            return {
+                mode: 'manual',
+                cols: manualCols,
+                rows: manualRows,
+                textureWidth: manualCols * cellW,
+                textureHeight: manualRows * cellH,
+                gridWidth: manualCols * cellW,
+                gridHeight: manualRows * cellH
+            };
+        }
+
+        function updateSpriteTextureOptSummary() {
+            const summaryEl = document.getElementById('spriteTextureOptSummary');
+            const colsInput = document.getElementById('spriteCols');
+            const po2Chk = document.getElementById('autoFitPo2');
+            const sqChk = document.getElementById('autoFitSquare1to1');
+
+            const isAutoCols = (po2Chk && po2Chk.checked) || (sqChk && sqChk.checked);
+            if (colsInput) {
+                colsInput.readOnly = isAutoCols;
+                colsInput.style.opacity = isAutoCols ? '0.8' : '1';
+                colsInput.style.backgroundColor = isAutoCols ? 'var(--panel-accent)' : 'var(--input-bg)';
+            }
+
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) return;
+
+            const framesList = getStateFramesList(activeState);
+            const frameCount = Math.max(1, framesList.length);
+            const { fWidth, fHeight, useBaseRes } = computeTargetFrameDimensions(activeState);
+            const layout = resolveOptimalSpriteSheetLayout(frameCount, fWidth, fHeight);
+
+            if (colsInput && isAutoCols) {
+                colsInput.value = layout.cols;
+            }
+
+            if (summaryEl) {
+                const modeLabel = layout.mode === 'po2'
+                    ? '2^n(Po2) 1:1 정사각'
+                    : (layout.mode === '1to1' ? '프레임수 맞춤 1:1 정사각' : '수동 열(Cols) 격자');
+                const resTag = useBaseRes ? `기본해상도(${baseFrameResolution === 'native' ? '원본' : baseFrameResolution + 'p'})` : '상태해상도';
+                summaryEl.innerHTML =
+                    `📐 <strong>1:1 텍스쳐 최적화 [${activeState.name}]</strong>: 저장 프레임 <strong>${framesList.length}f</strong> → ` +
+                    `<strong>${layout.cols}열 × ${layout.rows}행</strong> | ` +
+                    `프레임 <strong>${fWidth}×${fHeight}px</strong> (${resTag}) → ` +
+                    `최종 텍스쳐 <strong>${layout.textureWidth}×${layout.textureHeight}px</strong> (${modeLabel})`;
+            }
+        }
+
+        function onAutoFitSquare1to1Change(checkbox) {
+            updateSpriteTextureOptSummary();
+            updateJsonPreview();
+            if (checkbox && checkbox.checked) {
+                showToastNotification('저장된 프레임 수에 맞춘 1:1 정사각 텍스쳐 최적화가 활성화되었습니다.');
+            }
+        }
+
+        function onAutoFitPo2Change(checkbox) {
+            updateSpriteTextureOptSummary();
+            updateJsonPreview();
+            if (checkbox && checkbox.checked) {
+                showToastNotification('2^n (Power-of-Two) 1:1 정사각 텍스쳐 모드가 활성화되었습니다.');
+            }
+        }
+
+        function onSpriteColsManualInput() {
+            const po2Chk = document.getElementById('autoFitPo2');
+            const sqChk = document.getElementById('autoFitSquare1to1');
+            if ((po2Chk && po2Chk.checked) || (sqChk && sqChk.checked)) {
+                return;
+            }
+            updateSpriteTextureOptSummary();
             updateJsonPreview();
         }
 
@@ -7041,28 +8092,43 @@ ${mappingsYaml}  m_Events: []
                 return;
             }
 
-            // 1. Get current crop sizes and snap them to the nearest power of two
-            const { sw, sh } = getCropRect();
-            const fw = snapToPo2(sw);
-            const fh = snapToPo2(sh);
+            // 1. 기본해상도 옵션이 켜져 있으면 기본해상도 기준으로, 아니면 크롭 Po2 스냅 기준으로 프레임 크기 산출
+            const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
+            let fw, fh;
+            if (applyOnGenChk && applyOnGenChk.checked) {
+                const dims = computeTargetFrameDimensions(activeState, true);
+                fw = dims.fWidth;
+                fh = dims.fHeight;
+            } else {
+                const { sw, sh } = getEffectiveStateCropSize(activeState);
+                fw = snapToPo2(sw);
+                fh = snapToPo2(sh);
+            }
 
-            // 2. Find optimal power-of-two sheet
-            const opt = findOptimalPo2Texture(framesList.length, fw, fh);
+            // 2. Enable 1:1 Square optimization (and check if Po2 is desired)
+            const sqChk = document.getElementById('autoFitSquare1to1');
+            if (sqChk && !sqChk.checked) {
+                sqChk.checked = true;
+            }
+
+            const layout = resolveOptimalSpriteSheetLayout(framesList.length, fw, fh);
 
             // 3. Update inputs
             document.getElementById('frameWidth').value = fw;
             document.getElementById('frameHeight').value = fh;
-            document.getElementById('spriteCols').value = opt.cols;
+            document.getElementById('spriteCols').value = layout.cols;
+            activeState.frameWidth = fw;
+            activeState.frameHeight = fh;
 
-            // 4. Enable Po2 auto fit checkbox
-            const checkbox = document.getElementById('autoFitPo2');
-            checkbox.checked = true;
-            onAutoFitPo2Change(checkbox);
+            updateSpriteTextureOptSummary();
+            updateJsonPreview();
 
-            // 5. Generate sheet preview immediately
-            generateSpriteSheet();
+            // 4. Generate sheet preview immediately if video is loaded
+            if (videoBlobUrl) {
+                generateSpriteSheet();
+            }
 
-            showToastNotification(`[추천 완료] 프레임: ${fw}x${fh}, 전체 시트: ${opt.textureSize}x${opt.textureSize} (${opt.cols}열 ${opt.rows}행)`);
+            showToastNotification(`[1:1 최적화 추천] '${activeState.name}' (${framesList.length}f) → 프레임: ${fw}×${fh}px, 1:1 시트: ${layout.textureWidth}×${layout.textureHeight}px (${layout.cols}열×${layout.rows}행)`);
         }
 
         function snapToPo2(value) {
@@ -7077,33 +8143,6 @@ ${mappingsYaml}  m_Events: []
                 }
             }
             return closest;
-        }
-
-        function findOptimalPo2Texture(frameCount, fw, fh) {
-            let t = 2;
-            const minSize = Math.max(fw, fh);
-            while (t < minSize) {
-                t *= 2;
-            }
-
-            while (t <= 8192) {
-                const cols = Math.floor(t / fw);
-                const rows = Math.floor(t / fh);
-                if (cols * rows >= frameCount) {
-                    return {
-                        textureSize: t,
-                        cols: cols,
-                        rows: rows
-                    };
-                }
-                t *= 2;
-            }
-
-            return {
-                textureSize: 8192,
-                cols: Math.floor(8192 / fw),
-                rows: Math.floor(8192 / fh)
-            };
         }
 
         // --- All-in-One Resources ZIP Packager ---
@@ -7186,27 +8225,17 @@ ${mappingsYaml}  m_Events: []
             const state = projectConfig.states[stateIndex];
             if (!state || !videoBlobUrl) return null;
 
-            const colCount = parseInt(document.getElementById('spriteCols').value) || 8;
-            const fWidth = Math.round(state.frameWidth) || parseInt(document.getElementById('frameWidth').value) || 128;
-            const fHeight = Math.round(state.frameHeight) || parseInt(document.getElementById('frameHeight').value) || 128;
+            const { fWidth, fHeight } = computeTargetFrameDimensions(state);
 
             const framesList = getStateFramesList(state);
             if (framesList.length === 0) return null;
 
+            const layout = resolveOptimalSpriteSheetLayout(framesList.length, fWidth, fHeight);
+            const finalCols = layout.cols;
+
             const sheetCanvas = document.createElement('canvas');
-            let finalCols = colCount;
-            const isPo2 = document.getElementById('autoFitPo2').checked;
-            if (isPo2) {
-                const opt = findOptimalPo2Texture(framesList.length, fWidth, fHeight);
-                sheetCanvas.width = opt.textureSize;
-                sheetCanvas.height = opt.textureSize;
-                finalCols = opt.cols;
-            } else {
-                const rowCount = Math.ceil(framesList.length / colCount);
-                sheetCanvas.width = colCount * fWidth;
-                sheetCanvas.height = rowCount * fHeight;
-                finalCols = colCount;
-            }
+            sheetCanvas.width = layout.textureWidth;
+            sheetCanvas.height = layout.textureHeight;
 
             const sheetCtx = sheetCanvas.getContext('2d');
             sheetCtx.clearRect(0, 0, sheetCanvas.width, sheetCanvas.height);
@@ -7231,7 +8260,7 @@ ${mappingsYaml}  m_Events: []
 
                 const col = i % finalCols;
                 const row = Math.floor(i / finalCols);
-                sheetCtx.drawImage(rendererCanvas, col * fWidth, row * fHeight, fWidth, fHeight);
+                drawFrameToSpriteSheetCell(sheetCtx, rendererCanvas, sw, sh, col * fWidth, row * fHeight, fWidth, fHeight);
             }
 
             return new Promise((resolve) => {
