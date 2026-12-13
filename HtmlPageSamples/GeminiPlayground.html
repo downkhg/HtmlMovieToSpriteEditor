@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 플레이그라운드 프롬프트 한/영 번역 카드(한→영·영→한) 및 응답 한글 번역 버튼 추가, Veo 1080p/4K 선택 시 8초 길이 자동 보정 및 해상도 제약 안내 추가
+마지막수정사항: 번역 API 웹(CORS/Referer) 호환성 개선 — Google Translate no-referrer 적용 및 MyMemory 무료 API 자동 폴백(장문 분할 지원) 추가
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -326,15 +326,64 @@
             }
         }
 
+        function splitTextForTranslation(text, maxLen = 450) {
+            if (text.length <= maxLen) return [{ text, sep: '' }];
+            const chunks = [];
+            let remaining = text;
+            while (remaining.length > maxLen) {
+                let cut = remaining.lastIndexOf('\n', maxLen);
+                let sep = '\n';
+                if (cut < maxLen * 0.4) { cut = remaining.lastIndexOf(', ', maxLen); sep = ', '; }
+                if (cut < maxLen * 0.4) { cut = remaining.lastIndexOf(' ', maxLen); sep = ' '; }
+                if (cut <= 0) { cut = maxLen; sep = ''; }
+                chunks.push({ text: remaining.slice(0, cut), sep });
+                remaining = remaining.slice(cut + sep.length);
+            }
+            if (remaining) chunks.push({ text: remaining, sep: '' });
+            return chunks;
+        }
+
+        async function translateViaMyMemory(text, targetLang = 'ko') {
+            const sourceLang = targetLang === 'ko' ? 'en' : 'ko';
+            const parts = splitTextForTranslation(text, 450);
+            let output = '';
+            for (const part of parts) {
+                if (!part.text.trim()) {
+                    output += part.text + part.sep;
+                    continue;
+                }
+                const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(part.text)}&langpair=${sourceLang}|${targetLang}`;
+                const res = await fetch(mmUrl, { referrerPolicy: 'no-referrer' });
+                if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+                const data = await res.json();
+                const translated = data?.responseData?.translatedText;
+                if (String(data?.responseStatus) !== '200' || !translated || /^MYMEMORY WARNING:/i.test(translated)) {
+                    throw new Error(data?.responseDetails || 'MyMemory 번역 제한/실패');
+                }
+                output += translated + part.sep;
+            }
+            return output;
+        }
+
         async function translateTextGTX(text, targetLang = 'ko') {
             if (!text || !text.trim()) return '';
             try {
                 const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
-                const res = await fetch(url);
-                const data = await res.json();
-                if (data && data[0]) return data[0].map(item => item[0]).join('');
+                const res = await fetch(url, { referrerPolicy: 'no-referrer' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && Array.isArray(data[0])) {
+                        const out = data[0].map(item => item[0] || '').join('');
+                        if (out) return out;
+                    }
+                }
             } catch (err) {
-                console.error('번역 오류:', err);
+                console.warn('Google 번역 실패, MyMemory 폴백 시도:', err);
+            }
+            try {
+                return await translateViaMyMemory(text, targetLang);
+            } catch (err) {
+                console.error('번역 오류 (MyMemory 폴백 포함):', err);
             }
             return text;
         }
