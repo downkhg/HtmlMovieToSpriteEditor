@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 스토리보드 카드(✏️/더블클릭)·타임라인 상태 바(✏️)·프레임 편집기 상단 헤더에서 상태(프레임 그룹) 이름을 즉시 인라인 수정하고 전체 UI·extraSegments 참조를 동시 동기화하는 renameState 기능 추가
+마지막수정사항: 액션(상태별) 프롬프트 인라인 한/영 번역 카드 및 PromptEditor 개별 상태 연동 추가, AI 스튜디오(Veo) 영상 생성(GeminiPlayground.html) 팝업 연동 및 생성 MP4 슬라이서 자동 로드 지원
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -17,6 +17,7 @@
         rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="./Data/gemini.js"></script>
+    <script src="./Data/gemini_client.js"></script>
     <style>
         :root {
             --bg-color: #0f0f16;
@@ -2339,8 +2340,25 @@
                                 <input type="text" id="inspectorStateAction" style="padding: 6px 10px; font-size: 0.85em;">
                             </div>
                             <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 8px;">
-                                <label style="font-size: 0.85em;">상태 전용 프롬프트 (State Motion Prompt)</label>
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap;">
+                                    <label style="font-size: 0.85em; margin: 0;">상태 전용 프롬프트 (State Motion Prompt)</label>
+                                    <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                        <button type="button" onclick="toggleInspectorKoreanCard()" class="btn-outline btn-icon" style="height: 22px; padding: 0 6px; font-size: 0.72em; border-color: var(--info-color); color: var(--info-color);" title="영어를 몰라도 한글로 보고 수정하면 영문 프롬프트에 자동 번역 반영됩니다">🌐 한글 번역</button>
+                                        <button type="button" onclick="openPromptCardEditor('state', activeStateIndex)" class="btn-outline btn-icon" style="height: 22px; padding: 0 6px; font-size: 0.72em; border-color: var(--accent-color); color: var(--accent-color);" title="현재 상태 프롬프트를 한/영 태그 카드 에디터에서 가중치·번역 편집">🃏 카드 편집</button>
+                                        <button type="button" onclick="openGeminiVideoGeneratorForState(activeStateIndex)" class="btn-outline btn-icon" style="height: 22px; padding: 0 6px; font-size: 0.72em; border-color: var(--success-color); color: var(--success-color);" title="현재 상태 프롬프트로 Google AI Studio(Veo) 영상 생성 창 열기">🎬 AI 영상</button>
+                                    </div>
+                                </div>
                                 <textarea id="inspectorStatePrompt" rows="2" style="min-height: 48px; padding: 6px 10px; font-size: 0.85em;"></textarea>
+                                <div id="inspectorKoreanCard" style="display: none; margin-top: 6px; padding: 8px; background: rgba(139, 233, 253, 0.06); border: 1px dashed rgba(139, 233, 253, 0.45); border-radius: 6px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 0.74em; color: var(--info-color); font-weight: 600;">
+                                        <span>🇰🇷 한글 번역 카드 (한글로 수정 후 [영문 반영]을 누르면 자동 번역됩니다)</span>
+                                        <div style="display: flex; gap: 4px;">
+                                            <button type="button" onclick="translateInspectorToKorean()" class="btn-outline btn-icon" style="height: 20px; padding: 0 6px; font-size: 0.9em;">🔄 영→한</button>
+                                            <button type="button" onclick="applyInspectorKoreanToEnglish()" class="btn-success btn-icon" style="height: 20px; padding: 0 6px; font-size: 0.9em;">✅ 영문 반영</button>
+                                        </div>
+                                    </div>
+                                    <textarea id="inspectorStatePromptKo" rows="2" style="min-height: 42px; padding: 5px 8px; font-size: 0.82em;" placeholder="한글로 동작을 설명하면 영문 프롬프트로 자동 번역됩니다..."></textarea>
+                                </div>
                             </div>
                             <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;">
                                 <div style="display: flex; gap: 12px; align-items: center;">
@@ -2650,11 +2668,22 @@
 
                 <div class="form-group">
                     <div
-                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 6px; flex-wrap: wrap;">
                         <label style="margin-bottom: 0;">Master Prompt (Global Setup)</label>
-                        <button type="button" onclick="openAIExtractorModal()"
-                            style="padding: 6px 12px; font-size: 0.85em; background-color: var(--accent-color); color: #fff; border: none; border-radius: 4px; cursor: pointer;">⚡
-                            AI 추출 생성기</button>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button type="button" onclick="openPromptCardEditor('master')" class="btn-outline"
+                                style="padding: 5px 10px; font-size: 0.8em; border-color: var(--info-color); color: var(--info-color); margin: 0;"
+                                title="마스터 프롬프트를 한/영 카드 에디터 팝업에서 파싱·번역·가중치 편집">🃏 카드 에디터</button>
+                            <button type="button" onclick="openGeminiVideoGeneratorForState(null)" class="btn-outline"
+                                style="padding: 5px 10px; font-size: 0.8em; border-color: var(--success-color); color: var(--success-color); margin: 0;"
+                                title="Google AI Studio(Veo)로 캐릭터 애니메이션 MP4 영상 생성">🎬 AI 영상 생성</button>
+                            <button type="button" onclick="window.open('HtmlPageSamples/GeminiPlayground.html', '_blank')" class="btn-outline"
+                                style="padding: 5px 10px; font-size: 0.8em; margin: 0;"
+                                title="통합 Gemini API & 이미지·영상 생성 테스트 벤치 열기">🧪 Gemini 벤치</button>
+                            <button type="button" onclick="openAIExtractorModal()"
+                                style="padding: 5px 10px; font-size: 0.82em; background-color: var(--accent-color); color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 0;">⚡
+                                AI 추출 생성기</button>
+                        </div>
                     </div>
                     <textarea id="promptMasterPrompt" placeholder="마스터 프롬프트를 입력하거나 AI 추출 생성기를 사용하세요"
                         style="margin-bottom: 10px;"></textarea>
@@ -2735,11 +2764,17 @@
                         <input type="password" id="aiApiKeyInput" placeholder="API Key 입력 (localStorage에 보안 저장)">
                     </div>
                     <div class="flex-row">
-                        <div>
-                            <label>Model ID</label>
-                            <input type="text" id="aiModelInput" value="gemini-2.5-flash">
+                        <div style="flex: 1.6;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                <label style="margin: 0;">Model ID (드롭다운 선택 또는 직접 입력)</label>
+                                <button type="button" onclick="refreshAIExtractorModels(true)" class="btn-outline"
+                                    style="padding: 2px 6px; font-size: 0.72em; margin: 0; border-color: var(--info-color); color: var(--info-color);"
+                                    title="Google Gemini API에서 현재 사용 가능한 최신 모델 목록을 실시간 조회합니다">🔄 최신 모델</button>
+                            </div>
+                            <select id="aiModelSelect" onchange="if(this.value) document.getElementById('aiModelInput').value = this.value;" style="margin-bottom: 6px;"></select>
+                            <input type="text" id="aiModelInput" value="gemini-2.5-flash" placeholder="직접 입력 (예: gemini-2.5-flash)">
                         </div>
-                        <div>
+                        <div style="flex: 0.7;">
                             <label>API Version</label>
                             <input type="text" id="aiVersionInput" value="v1beta">
                         </div>
@@ -8369,12 +8404,29 @@
                         </div>
                     </div>
                     <div style="margin-top: 10px;">
-                        <label>State Prompt (Frame Specific)</label>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+                            <label style="margin:0;">State Prompt (액션별 영문 프롬프트)</label>
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                <button type="button" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0; border-color:var(--info-color); color:var(--info-color);" onclick="toggleStateKoreanCard(${index})" title="이 액션 프롬프트를 한글로 번역해 보거나 한글로 직접 입력해 영문으로 변환합니다">🌐 한글 번역</button>
+                                <button type="button" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0; border-color:var(--accent-color); color:var(--accent-color);" onclick="openPromptCardEditor('state', ${index})" title="이 액션 프롬프트를 한/영 태그 카드 에디터에서 편집">🃏 카드 편집</button>
+                                <button type="button" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0; border-color:var(--success-color); color:var(--success-color);" onclick="openGeminiVideoGeneratorForState(${index})" title="마스터 + 이 액션 프롬프트로 AI 스튜디오(Veo) 영상 생성">🎬 AI 영상</button>
+                            </div>
+                        </div>
                         <div style="display:flex; gap:10px; align-items:start;">
                             <textarea class="state-prompt" ${state.locked ? 'disabled' : ''}>${state.statePrompt}</textarea>
                             <button type="button" class="btn-outline" onclick="togglePromptStateLock(${index})">
                                 ${state.locked ? '🔒 Unlock' : '🔓 Lock'}
                             </button>
+                        </div>
+                        <div id="stateKoCard_${index}" style="display:none; margin-top:6px; padding:8px; background:rgba(139,233,253,0.06); border:1px dashed rgba(139,233,253,0.45); border-radius:6px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-size:0.76em; color:var(--info-color); font-weight:600;">
+                                <span>🇰🇷 '${state.name}' 한글 번역 카드</span>
+                                <div style="display:flex; gap:4px;">
+                                    <button type="button" class="btn-outline" style="padding:2px 6px; font-size:0.88em; margin:0;" onclick="translateStatePromptToKorean(${index})">🔄 영→한</button>
+                                    <button type="button" class="btn-success" style="padding:2px 6px; font-size:0.88em; margin:0;" onclick="applyStateKoreanToEnglish(${index})">✅ 영문 반영</button>
+                                </div>
+                            </div>
+                            <textarea id="stateKoInput_${index}" rows="2" style="width:100%; min-height:46px; font-size:0.84em; padding:6px 8px;" placeholder="한글로 동작을 입력한 뒤 [✅ 영문 반영]을 누르면 자동 영문 번역됩니다...">${state.statePromptKo || ''}</textarea>
                         </div>
                     </div>
                 `;
@@ -8657,6 +8709,243 @@
         let aiBase64ImageData = null;
         let aiImageMimeType = null;
 
+        async function refreshAIExtractorModels(forceRefresh = false) {
+            if (!window.GeminiClient) return;
+            const apiKey = (document.getElementById('aiApiKeyInput')?.value || '').trim();
+            const version = (document.getElementById('aiVersionInput')?.value || 'v1beta').trim();
+            const selectEl = document.getElementById('aiModelSelect');
+            const inputEl = document.getElementById('aiModelInput');
+            const curVal = inputEl ? inputEl.value : '';
+            try {
+                const { catalog, fallback } = await window.GeminiClient.fetchModels(apiKey, version, forceRefresh);
+                window.GeminiClient.populateSelect(selectEl, catalog.text, curVal, 'text');
+                if (forceRefresh && typeof showToastNotification === 'function') {
+                    showToastNotification(fallback
+                        ? 'API 키가 없어 기본 추천 모델 목록을 표시합니다.'
+                        : `최신 Gemini 모델 ${catalog.text.length}개를 드롭다운에 반영했습니다.`);
+                }
+            } catch (err) {
+                window.GeminiClient.populateSelect(selectEl, null, curVal, 'text');
+                if (forceRefresh && typeof showToastNotification === 'function') {
+                    showToastNotification(`모델 목록 조회 실패: ${err.message}`);
+                }
+            }
+        }
+
+        // --- Inline Korean Translation Helpers for Action/State Prompts ---
+        async function translatePromptText(text, targetLang = 'ko') {
+            if (!text || !text.trim()) return '';
+            try {
+                const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data && data[0]) return data[0].map(item => item[0]).join('');
+            } catch (err) {
+                console.error('번역 오류:', err);
+            }
+            return text;
+        }
+
+        async function toggleStateKoreanCard(index) {
+            const box = document.getElementById(`stateKoCard_${index}`);
+            if (!box) return;
+            const willShow = box.style.display === 'none';
+            box.style.display = willShow ? 'block' : 'none';
+            if (willShow) {
+                const input = document.getElementById(`stateKoInput_${index}`);
+                if (input && !input.value.trim()) {
+                    await translateStatePromptToKorean(index);
+                }
+            }
+        }
+
+        async function translateStatePromptToKorean(index) {
+            const state = projectConfig.states[index];
+            const input = document.getElementById(`stateKoInput_${index}`);
+            if (!state || !input) return;
+            if (!state.statePrompt || !state.statePrompt.trim()) {
+                showToastNotification('번역할 영문 프롬프트가 비어 있습니다.');
+                return;
+            }
+            input.value = '번역 중...';
+            const ko = await translatePromptText(state.statePrompt, 'ko');
+            state.statePromptKo = ko;
+            input.value = ko;
+        }
+
+        async function applyStateKoreanToEnglish(index) {
+            const state = projectConfig.states[index];
+            const input = document.getElementById(`stateKoInput_${index}`);
+            if (!state || !input) return;
+            if (state.locked) {
+                showToastNotification('잠금(Lock) 상태인 프롬프트입니다. 먼저 Unlock을 누르세요.');
+                return;
+            }
+            const koText = input.value.trim();
+            if (!koText) return;
+            state.statePromptKo = koText;
+            showToastNotification('한글을 영문 프롬프트로 번역 중...');
+            const en = await translatePromptText(koText, 'en');
+            state.statePrompt = en;
+            const card = document.querySelector(`#promptStatesContainer .state-card[data-index="${index}"] .state-prompt`);
+            if (card) card.value = en;
+            if (index === activeStateIndex) {
+                const inspEl = document.getElementById('inspectorStatePrompt');
+                if (inspEl) inspEl.value = en;
+            }
+            updateJsonPreview();
+            showToastNotification(`'${state.name}' 한글 설명이 영문 프롬프트로 반영되었습니다!`);
+        }
+
+        async function toggleInspectorKoreanCard() {
+            const box = document.getElementById('inspectorKoreanCard');
+            if (!box) return;
+            const willShow = box.style.display === 'none';
+            box.style.display = willShow ? 'block' : 'none';
+            if (willShow) {
+                await translateInspectorToKorean();
+            }
+        }
+
+        async function translateInspectorToKorean() {
+            const enEl = document.getElementById('inspectorStatePrompt');
+            const koEl = document.getElementById('inspectorStatePromptKo');
+            if (!enEl || !koEl) return;
+            if (!enEl.value.trim()) {
+                koEl.value = '';
+                return;
+            }
+            koEl.value = '번역 중...';
+            koEl.value = await translatePromptText(enEl.value, 'ko');
+        }
+
+        async function applyInspectorKoreanToEnglish() {
+            const enEl = document.getElementById('inspectorStatePrompt');
+            const koEl = document.getElementById('inspectorStatePromptKo');
+            if (!enEl || !koEl || !koEl.value.trim()) return;
+            showToastNotification('한글을 영문 프롬프트로 번역 중...');
+            const en = await translatePromptText(koEl.value.trim(), 'en');
+            enEl.value = en;
+            const activeState = projectConfig.states[activeStateIndex];
+            if (activeState) {
+                activeState.statePrompt = en;
+                activeState.statePromptKo = koEl.value.trim();
+                renderPromptStates();
+                updateJsonPreview();
+            }
+            showToastNotification('한글 번역이 상태 영문 프롬프트에 적용되었습니다!');
+        }
+
+        // --- Prompt Card Editor & AI Video Generator Popup Integration (postMessage) ---
+        let promptCardEditorWindow = null;
+        let promptCardEditorTarget = 'master';
+        let promptCardEditorStateIndex = null;
+        let geminiVideoPopupWindow = null;
+        let geminiVideoInitPayload = null;
+
+        function getPromptCardEditorInitPayload() {
+            if (promptCardEditorTarget === 'state') {
+                const idx = (typeof promptCardEditorStateIndex === 'number') ? promptCardEditorStateIndex : activeStateIndex;
+                const st = projectConfig.states[idx];
+                return {
+                    type: 'PROMPT_EDITOR_INIT',
+                    target: 'state',
+                    stateIndex: idx,
+                    label: st ? `액션 '${st.name}' 프롬프트` : '상태 프롬프트',
+                    prompt: st ? (st.statePrompt || '') : (document.getElementById('inspectorStatePrompt')?.value || '')
+                };
+            }
+            return {
+                type: 'PROMPT_EDITOR_INIT',
+                target: 'master',
+                stateIndex: null,
+                label: '마스터 프롬프트 (Global)',
+                prompt: document.getElementById('promptMasterPrompt')?.value || projectConfig.masterPrompt || ''
+            };
+        }
+
+        function openPromptCardEditor(targetType = 'master', stateIndex = null) {
+            promptCardEditorTarget = targetType;
+            promptCardEditorStateIndex = (typeof stateIndex === 'number') ? stateIndex : activeStateIndex;
+
+            const url = 'HtmlPageSamples/PromptEditor.html?mode=popup';
+            promptCardEditorWindow = window.open(url, 'PromptCardEditorPopup', 'width=1180,height=820,resizable=yes,scrollbars=yes');
+            if (!promptCardEditorWindow) {
+                showToastNotification('팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
+                return;
+            }
+            const sendInit = () => {
+                try { promptCardEditorWindow.postMessage(getPromptCardEditorInitPayload(), '*'); } catch (e) {}
+            };
+            setTimeout(sendInit, 450);
+            setTimeout(sendInit, 1100);
+        }
+
+        function openGeminiVideoGeneratorForState(stateIndex = null) {
+            const master = (document.getElementById('promptMasterPrompt')?.value || projectConfig.masterPrompt || '').trim();
+            const st = (typeof stateIndex === 'number') ? projectConfig.states[stateIndex] : null;
+            const actionPart = st ? [st.action, st.statePrompt].filter(Boolean).join(', ') : '';
+            const combined = [master, actionPart].filter(Boolean).join(', ');
+
+            geminiVideoInitPayload = {
+                type: 'GEMINI_PLAYGROUND_INIT',
+                mode: 'video',
+                prompt: combined
+            };
+
+            geminiVideoPopupWindow = window.open('HtmlPageSamples/GeminiPlayground.html?mode=video', 'GeminiVideoGenPopup', 'width=1120,height=860,resizable=yes,scrollbars=yes');
+            if (!geminiVideoPopupWindow) {
+                showToastNotification('팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
+                return;
+            }
+            const sendInit = () => {
+                try { geminiVideoPopupWindow.postMessage(geminiVideoInitPayload, '*'); } catch (e) {}
+            };
+            setTimeout(sendInit, 450);
+            setTimeout(sendInit, 1100);
+        }
+
+        window.addEventListener('message', (e) => {
+            const msg = e.data;
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'PROMPT_EDITOR_READY' && promptCardEditorWindow) {
+                try { promptCardEditorWindow.postMessage(getPromptCardEditorInitPayload(), '*'); } catch (err) {}
+            } else if (msg.type === 'PROMPT_EDITOR_APPLY' && typeof msg.prompt === 'string') {
+                if (msg.target === 'state') {
+                    const idx = (typeof msg.stateIndex === 'number') ? msg.stateIndex : promptCardEditorStateIndex;
+                    const st = projectConfig.states[idx];
+                    if (st) {
+                        st.statePrompt = msg.prompt;
+                        renderPromptStates();
+                        if (idx === activeStateIndex) {
+                            const inspEl = document.getElementById('inspectorStatePrompt');
+                            if (inspEl) inspEl.value = msg.prompt;
+                        }
+                        updateJsonPreview();
+                        showToastNotification(`🃏 '${st.name}' 액션 프롬프트가 카드 에디터에서 반영되었습니다!`);
+                    }
+                } else {
+                    projectConfig.masterPrompt = msg.prompt;
+                    const el = document.getElementById('promptMasterPrompt');
+                    if (el) el.value = msg.prompt;
+                    updateJsonPreview();
+                    showToastNotification('🃏 카드 에디터에서 편집한 마스터 프롬프트가 적용되었습니다!');
+                }
+            } else if (msg.type === 'GEMINI_PLAYGROUND_READY' && geminiVideoPopupWindow && geminiVideoInitPayload) {
+                try { geminiVideoPopupWindow.postMessage(geminiVideoInitPayload, '*'); } catch (err) {}
+            } else if (msg.type === 'GEMINI_VIDEO_LOAD_IN_SLICER' && msg.blob) {
+                try {
+                    const file = new File([msg.blob], msg.filename || `veo_${Date.now()}.mp4`, { type: msg.blob.type || 'video/mp4' });
+                    loadVideoSource({ target: { files: [file] } });
+                    if (typeof switchMainTab === 'function') switchMainTab('slicer');
+                    showToastNotification(`🎬 AI 생성 영상(${file.name})이 슬라이서에 바로 로드되었습니다!`);
+                } catch (err) {
+                    console.error(err);
+                    showToastNotification('AI 생성 영상 로드 중 오류: ' + err.message);
+                }
+            }
+        });
+
         function openAIExtractorModal() {
             const modal = document.getElementById('aiExtractorModal');
             modal.style.display = 'flex';
@@ -8664,14 +8953,21 @@
                 modal.classList.add('show');
             }, 10);
 
-            // Load API parameters
-            let savedKey = localStorage.getItem('ag_extractor_key');
-            if (!savedKey && window.geminiConfig && window.geminiConfig.apiKey) {
-                savedKey = window.geminiConfig.apiKey;
-            }
-            document.getElementById('aiApiKeyInput').value = savedKey || '';
-            document.getElementById('aiModelInput').value = (window.geminiConfig && window.geminiConfig.modelName) || 'gemini-2.5-flash';
-            document.getElementById('aiVersionInput').value = (window.geminiConfig && window.geminiConfig.apiVersion) || 'v1beta';
+            // Load API parameters via shared GeminiClient (with legacy fallback)
+            const cfg = window.GeminiClient ? window.GeminiClient.getConfig() : null;
+            const savedKey = (cfg && cfg.apiKey)
+                || localStorage.getItem('ag_extractor_key')
+                || (window.geminiConfig && window.geminiConfig.apiKey)
+                || '';
+            document.getElementById('aiApiKeyInput').value = savedKey;
+            document.getElementById('aiModelInput').value = (cfg && cfg.models.vision)
+                || (window.geminiConfig && window.geminiConfig.modelName)
+                || 'gemini-2.5-flash';
+            document.getElementById('aiVersionInput').value = (cfg && cfg.apiVersion)
+                || (window.geminiConfig && window.geminiConfig.apiVersion)
+                || 'v1beta';
+
+            refreshAIExtractorModels(false);
         }
 
         function closeAIExtractorModal() {
@@ -8743,6 +9039,11 @@
 
             localStorage.setItem('ag_extractor_key', apiKey);
             localStorage.setItem('ag_extractor_model', model);
+            if (window.GeminiClient) {
+                window.GeminiClient.saveApiKey(apiKey);
+                window.GeminiClient.saveApiVersion(version);
+                window.GeminiClient.savePreferredModel('vision', model);
+            }
 
             const btn = document.getElementById('extractPromptBtn');
             const loader = document.getElementById('aiLoadingIndicator');
@@ -8777,16 +9078,24 @@
             };
 
             try {
-                const response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                const result = await response.json();
-
-                if (result.error) {
-                    throw new Error(result.error.message || "API Execution Error");
+                let result;
+                if (window.GeminiClient) {
+                    result = await window.GeminiClient.callGenerateContent({
+                        apiKey,
+                        apiVersion: version,
+                        modelName: model,
+                        payload
+                    });
+                } else {
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    result = await response.json();
+                    if (result.error) {
+                        throw new Error(result.error.message || "API Execution Error");
+                    }
                 }
 
                 const aiText = result.candidates[0].content.parts[0].text;

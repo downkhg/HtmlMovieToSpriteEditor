@@ -1,0 +1,669 @@
+<!--
+프롬프터: downkhg@gmail.com
+모델: gemini
+에이전트: Antigravity
+마지막수정사항: 플레이그라운드 프롬프트 한/영 번역 카드(한→영·영→한) 및 응답 한글 번역 버튼 추가, Veo 1080p/4K 선택 시 8초 길이 자동 보정 및 해상도 제약 안내 추가
+-->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🧪 Gemini 통합 플레이그라운드 (텍스트 · 비전 · 이미지 생성)</title>
+    <script src="../Data/gemini.js"></script>
+    <script src="../Data/gemini_client.js"></script>
+    <style>
+        :root {
+            --bg: #0f0f16;
+            --panel: #181824;
+            --accent-bg: #222235;
+            --input-bg: #1e1e2f;
+            --border: #31314d;
+            --text: #f8f8f2;
+            --muted: #8b8baf;
+            --accent: #ff79c6;
+            --info: #8be9fd;
+            --success: #50fa7b;
+            --warn: #ffb86c;
+            --error: #ff5555;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 20px 16px 40px;
+            background: var(--bg); color: var(--text);
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            line-height: 1.5;
+        }
+        .container { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+        header {
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+            background: var(--panel); padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border);
+        }
+        header h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+        .mode-tabs { display: flex; gap: 8px; }
+        .tab-btn {
+            padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+            background: var(--accent-bg); color: var(--muted); font-weight: 700; cursor: pointer;
+        }
+        .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #0f0f16; }
+        .panel {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+        }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .grid-3 { display: grid; grid-template-columns: 1.6fr 0.7fr 0.7fr; gap: 10px; }
+        label { display: block; font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+        input, select, textarea {
+            width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+            background: var(--input-bg); color: var(--text); font-size: 0.86rem; font-family: inherit;
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+        .btn {
+            padding: 8px 14px; border-radius: 6px; border: 1px solid var(--border);
+            background: var(--accent-bg); color: var(--text); font-weight: 600; font-size: 0.84rem; cursor: pointer;
+        }
+        .btn:hover:not(:disabled) { border-color: var(--accent); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: #0f0f16; }
+        .btn-info { border-color: var(--info); color: var(--info); }
+        .btn-success { border-color: var(--success); color: var(--success); }
+        .drop-zone {
+            border: 2px dashed var(--border); border-radius: 8px; padding: 14px; text-align: center;
+            color: var(--muted); font-size: 0.82rem; cursor: pointer; background: rgba(0,0,0,0.2);
+        }
+        .drop-zone:hover { border-color: var(--info); color: var(--text); }
+        .usage-bar {
+            display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.78rem; font-family: monospace;
+            background: rgba(0,0,0,0.28); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+        }
+        .usage-bar span strong { color: var(--info); }
+        .output-text {
+            white-space: pre-wrap; background: #12121c; border: 1px solid var(--border);
+            border-radius: 8px; padding: 14px; min-height: 110px; font-size: 0.88rem;
+        }
+        .image-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+        .gen-img-card {
+            background: #12121c; border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+            display: flex; flex-direction: column; gap: 8px; align-items: center;
+        }
+        .gen-img-card img { max-width: 100%; border-radius: 6px; display: block; }
+        details summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+        pre { margin: 8px 0 0; padding: 10px; background: #0b0b12; border-radius: 6px; overflow: auto; max-height: 280px; font-size: 0.76rem; color: var(--info); }
+        @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🧪 Gemini 통합 플레이그라운드 <span style="font-size:0.74rem; color:var(--muted); font-weight:500;">(버전업 자동 대응 · 실시간 모델 조회)</span></h1>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <div class="mode-tabs">
+                    <button id="modeTextBtn" class="tab-btn active" onclick="switchMode('text')">💬 텍스트 · 비전</button>
+                    <button id="modeImageBtn" class="tab-btn" onclick="switchMode('image')">🎨 이미지 생성</button>
+                    <button id="modeVideoBtn" class="tab-btn" onclick="switchMode('video')">🎬 영상 생성 (Veo)</button>
+                </div>
+                <a href="../index.html" class="btn btn-info" style="text-decoration:none;">🏠 메인 대시보드</a>
+            </div>
+        </header>
+
+        <section class="panel">
+            <div class="grid-3">
+                <div>
+                    <label>Gemini API Key (Data/gemini.js 또는 localStorage 자동 연동)</label>
+                    <input type="password" id="apiKeyInput" placeholder="AIza...">
+                </div>
+                <div>
+                    <label>API Version</label>
+                    <select id="apiVersionSelect">
+                        <option value="v1beta">v1beta (최신 기능)</option>
+                        <option value="v1">v1 (안정판)</option>
+                    </select>
+                </div>
+                <div id="thinkingGroup">
+                    <label>Thinking Level (지원 모델)</label>
+                    <select id="thinkingLevelSelect">
+                        <option value="">기본(미지정)</option>
+                        <option value="low">low</option>
+                        <option value="medium">medium</option>
+                        <option value="high">high</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+                <div style="flex:1.2; min-width:240px;">
+                    <label id="modelLabel" for="modelSelect">최신 모델 드롭다운 (불러온 목록에서 선택)</label>
+                    <select id="modelSelect" onchange="onModelSelectChange(this.value)"></select>
+                </div>
+                <div style="flex:1; min-width:200px;">
+                    <label for="modelInput">Model ID (직접 입력 가능)</label>
+                    <input type="text" id="modelInput" placeholder="예: gemini-2.5-flash" oninput="onModelInputChange(this.value)">
+                </div>
+                <button type="button" id="refreshModelsBtn" class="btn btn-info" onclick="refreshModelCatalog(true)">🔄 최신 모델 불러오기</button>
+            </div>
+            <div id="modelStatusHint" style="font-size:0.76rem; color:var(--muted);"></div>
+        </section>
+
+        <section class="panel">
+            <div id="visionAttachSection">
+                <label>첨부 이미지 (선택 · 비전 분석 또는 이미지 참조 편집)</label>
+                <div class="drop-zone" id="dropZone" onclick="document.getElementById('refImageInput').click()">
+                    이미지를 클릭하거나 드래그 드롭하여 첨부하세요 (선택 사항)
+                </div>
+                <input type="file" id="refImageInput" accept="image/*" style="display:none;">
+                <div id="attachedPreview" style="display:none; margin-top:8px; align-items:center; gap:10px;">
+                    <img id="attachedImgEl" style="max-height:80px; border-radius:6px; border:1px solid var(--border);">
+                    <button type="button" class="btn" onclick="clearAttachedImage()">✕ 첨부 제거</button>
+                </div>
+            </div>
+
+            <div id="imageOptionsRow" class="grid-2" style="display:none;">
+                <div>
+                    <label>이미지 비율 (Imagen / 지원 모델)</label>
+                    <select id="aspectRatioSelect">
+                        <option value="1:1">1:1 (정사각형)</option>
+                        <option value="16:9">16:9 (와이드)</option>
+                        <option value="9:16">9:16 (세로)</option>
+                        <option value="4:3">4:3</option>
+                    </select>
+                </div>
+                <div>
+                    <label>생성 장수 (Imagen 전용)</label>
+                    <select id="sampleCountSelect">
+                        <option value="1">1장</option>
+                        <option value="2">2장</option>
+                        <option value="4">4장</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="videoOptionsRow" style="display:none; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
+                <div>
+                    <label>영상 비율 (Aspect Ratio)</label>
+                    <select id="videoAspectSelect">
+                        <option value="16:9">16:9 (와이드)</option>
+                        <option value="9:16">9:16 (세로)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>영상 해상도 (Resolution · 최소 720p)</label>
+                    <select id="videoResolutionSelect" onchange="onVideoResolutionChange(this.value)">
+                        <option value="">기본값 (모델 자동 · 720p)</option>
+                        <option value="720p" selected>720p (HD · 4~8초 지원)</option>
+                        <option value="1080p">1080p (Full HD · 8초 권장)</option>
+                        <option value="4k">4K (UHD · Veo 3.1+ · 8초)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>영상 길이 (초)</label>
+                    <select id="videoDurationSelect">
+                        <option value="4">4초</option>
+                        <option value="5" selected>5초</option>
+                        <option value="6">6초</option>
+                        <option value="8">8초 (1080p/4K 필수)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>인물 생성 옵션</label>
+                    <select id="videoPersonSelect">
+                        <option value="allow_adult">allow_adult (기본)</option>
+                        <option value="dont_allow">dont_allow</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                    <label style="margin:0;">프롬프트 입력 (영문 권장 · 한글 입력 후 바로 변환 가능)</label>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-info" style="padding:3px 8px; font-size:0.76rem;" onclick="togglePlaygroundKoreanCard()" title="한글 번역 카드를 열어 영문 프롬프트를 한글로 확인하거나 한글로 작성해 영문으로 반영합니다">🌐 한글 번역 카드</button>
+                        <button type="button" class="btn" style="padding:3px 8px; font-size:0.76rem; border-color:var(--success); color:var(--success);" onclick="quickTranslatePromptToEnglish()" title="현재 입력창의 한글 프롬프트를 영문으로 바로 번역합니다">🇰🇷→🇺🇸 영문 변환</button>
+                    </div>
+                </div>
+                <textarea id="promptInput" rows="4" placeholder="테스트할 프롬프트를 입력하세요... (한글로 입력 후 [🇰🇷→🇺🇸 영문 변환] 또는 [🌐 한글 번역 카드] 사용 가능)"></textarea>
+                <div id="pgKoreanCard" style="display:none; margin-top:8px; padding:10px; background:rgba(139,233,253,0.06); border:1px dashed rgba(139,233,253,0.45); border-radius:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-size:0.78rem; color:var(--info); font-weight:600;">
+                        <span>🇰🇷 한글 번역 카드 (한글로 수정 후 [✅ 영문 반영]을 누르면 위 프롬프트에 자동 번역됩니다)</span>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" class="btn" style="padding:3px 8px; font-size:0.74rem;" onclick="translatePromptToKoreanCard()">🔄 영→한 불러오기</button>
+                            <button type="button" class="btn btn-success" style="padding:3px 8px; font-size:0.74rem;" onclick="applyKoreanCardToPrompt()">✅ 영문 반영</button>
+                        </div>
+                    </div>
+                    <textarea id="pgKoreanInput" rows="3" placeholder="한글로 원하는 장면이나 동작을 자유롭게 입력하세요..."></textarea>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" id="cancelVideoBtn" class="btn" style="display:none; border-color:var(--error); color:var(--error);" onclick="cancelVideoPolling()">⏹ 대기 취소</button>
+                <button type="button" id="runBtn" class="btn btn-primary" onclick="runRequest()">🚀 실행</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="usage-bar" id="usageBar">
+                <span>상태: <strong id="statusText">대기 중</strong></span>
+                <span>서버 모델: <strong id="serverModelText">-</strong></span>
+                <span>입력: <strong id="inTok">0</strong></span>
+                <span>출력: <strong id="outTok">0</strong></span>
+                <span>추론: <strong id="thinkTok">0</strong></span>
+                <span>캐시: <strong id="cacheTok">0</strong></span>
+                <span>총합: <strong id="totTok">0</strong></span>
+            </div>
+
+            <div id="videoGallery" class="image-gallery"></div>
+            <div id="imageGallery" class="image-gallery"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span style="font-size:0.8rem; color:var(--muted); font-weight:600;">응답 결과</span>
+                <button type="button" class="btn btn-info" style="padding:3px 8px; font-size:0.75rem;" onclick="translateOutputToKorean()" title="영문 응답 텍스트를 한글로 번역해서 봅니다">🌐 응답 한글 번역</button>
+            </div>
+            <div id="outputText" class="output-text">여기에 응답 결과가 표시됩니다.</div>
+
+            <details>
+                <summary>🔍 원시 JSON 응답 보기</summary>
+                <pre id="rawJsonOutput">{}</pre>
+            </details>
+        </section>
+    </div>
+
+    <script>
+        let currentMode = 'text';
+        let cachedCatalog = null;
+        let attachedBase64 = null;
+        let attachedMime = null;
+        let abortVideoFlag = false;
+
+        function init() {
+            const cfg = window.GeminiClient.getConfig();
+            document.getElementById('apiKeyInput').value = cfg.apiKey || '';
+            document.getElementById('apiVersionSelect').value = cfg.apiVersion || 'v1beta';
+            document.getElementById('thinkingLevelSelect').value = cfg.thinkingLevel || '';
+            document.getElementById('modelInput').value = cfg.models.text;
+
+            const fileInput = document.getElementById('refImageInput');
+            const dropZone = document.getElementById('dropZone');
+            fileInput.addEventListener('change', (e) => loadAttachedFile(e.target.files[0]));
+            dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = 'var(--accent)'; });
+            dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = 'var(--border)'; });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.style.borderColor = 'var(--border)';
+                if (e.dataTransfer.files[0]) loadAttachedFile(e.dataTransfer.files[0]);
+            });
+
+            const params = new URLSearchParams(window.location.search);
+            const initMode = params.get('mode');
+            if (initMode === 'image' || initMode === 'video') {
+                switchMode(initMode);
+            }
+
+            if (window.opener) {
+                try { window.opener.postMessage({ type: 'GEMINI_PLAYGROUND_READY' }, '*'); } catch (e) {}
+            }
+
+            refreshModelCatalog(false);
+        }
+
+        window.addEventListener('message', (e) => {
+            const msg = e.data;
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'GEMINI_PLAYGROUND_INIT') {
+                if (msg.mode) switchMode(msg.mode);
+                if (typeof msg.prompt === 'string') {
+                    document.getElementById('promptInput').value = msg.prompt;
+                }
+            }
+        });
+
+        function cancelVideoPolling() {
+            abortVideoFlag = true;
+        }
+
+        function onVideoResolutionChange(res) {
+            const durSel = document.getElementById('videoDurationSelect');
+            if ((res === '1080p' || res === '4k') && durSel && durSel.value !== '8') {
+                durSel.value = '8';
+                document.getElementById('statusText').textContent = `ℹ️ ${res.toUpperCase()} 해상도는 8초 길이가 표준이므로 자동으로 8초로 맞췄습니다.`;
+            }
+        }
+
+        async function translateTextGTX(text, targetLang = 'ko') {
+            if (!text || !text.trim()) return '';
+            try {
+                const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data && data[0]) return data[0].map(item => item[0]).join('');
+            } catch (err) {
+                console.error('번역 오류:', err);
+            }
+            return text;
+        }
+
+        async function togglePlaygroundKoreanCard() {
+            const box = document.getElementById('pgKoreanCard');
+            if (!box) return;
+            const willShow = box.style.display === 'none';
+            box.style.display = willShow ? 'block' : 'none';
+            if (willShow) {
+                const koEl = document.getElementById('pgKoreanInput');
+                const promptVal = document.getElementById('promptInput').value.trim();
+                if (promptVal && !koEl.value.trim()) {
+                    await translatePromptToKoreanCard();
+                }
+            }
+        }
+
+        async function translatePromptToKoreanCard() {
+            const enVal = document.getElementById('promptInput').value.trim();
+            const koEl = document.getElementById('pgKoreanInput');
+            if (!enVal) {
+                koEl.value = '';
+                return;
+            }
+            koEl.value = '번역 중...';
+            koEl.value = await translateTextGTX(enVal, 'ko');
+        }
+
+        async function applyKoreanCardToPrompt() {
+            const koVal = document.getElementById('pgKoreanInput').value.trim();
+            if (!koVal) return;
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = '한→영 번역 중...';
+            const en = await translateTextGTX(koVal, 'en');
+            document.getElementById('promptInput').value = en;
+            statusText.textContent = '한글 → 영문 프롬프트 반영 완료 ✅';
+        }
+
+        async function quickTranslatePromptToEnglish() {
+            const promptEl = document.getElementById('promptInput');
+            const raw = promptEl.value.trim();
+            if (!raw) return;
+            const koEl = document.getElementById('pgKoreanInput');
+            if (koEl) koEl.value = raw;
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = '한→영 번역 중...';
+            promptEl.value = await translateTextGTX(raw, 'en');
+            statusText.textContent = '영문 변환 완료 ✅';
+        }
+
+        async function translateOutputToKorean() {
+            const outEl = document.getElementById('outputText');
+            const raw = outEl.textContent.trim();
+            if (!raw || raw === '여기에 응답 결과가 표시됩니다.') return;
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = '응답 한글 번역 중...';
+            const ko = await translateTextGTX(raw, 'ko');
+            outEl.textContent = ko;
+            statusText.textContent = '응답 한글 번역 완료 ✅';
+        }
+
+        function loadAttachedFile(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+            attachedMime = file.type;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                attachedBase64 = ev.target.result.split(',')[1];
+                document.getElementById('attachedImgEl').src = ev.target.result;
+                document.getElementById('attachedPreview').style.display = 'flex';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearAttachedImage() {
+            attachedBase64 = null;
+            attachedMime = null;
+            document.getElementById('refImageInput').value = '';
+            document.getElementById('attachedPreview').style.display = 'none';
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            document.getElementById('modeTextBtn').classList.toggle('active', mode === 'text');
+            document.getElementById('modeImageBtn').classList.toggle('active', mode === 'image');
+            document.getElementById('modeVideoBtn').classList.toggle('active', mode === 'video');
+            document.getElementById('imageOptionsRow').style.display = mode === 'image' ? 'grid' : 'none';
+            document.getElementById('videoOptionsRow').style.display = mode === 'video' ? 'grid' : 'none';
+            document.getElementById('thinkingGroup').style.display = mode === 'text' ? 'block' : 'none';
+
+            const cfg = window.GeminiClient.getConfig();
+            if (mode === 'video') {
+                document.getElementById('modelInput').value = cfg.models.video;
+            } else if (mode === 'image') {
+                document.getElementById('modelInput').value = cfg.models.image;
+            } else {
+                document.getElementById('modelInput').value = cfg.models.text;
+            }
+            updateModelDatalist();
+        }
+
+        function onModelSelectChange(val) {
+            if (!val) return;
+            document.getElementById('modelInput').value = val;
+        }
+
+        function onModelInputChange(val) {
+            const sel = document.getElementById('modelSelect');
+            if (!sel) return;
+            const trimmed = (val || '').trim();
+            const exists = Array.from(sel.options).some(o => o.value === trimmed);
+            if (exists) sel.value = trimmed;
+        }
+
+        function updateModelDatalist() {
+            const selectEl = document.getElementById('modelSelect');
+            const inputEl = document.getElementById('modelInput');
+            const role = currentMode === 'video' ? 'video' : (currentMode === 'image' ? 'image' : 'text');
+            const list = cachedCatalog ? cachedCatalog[role] : null;
+            window.GeminiClient.populateSelect(selectEl, list, inputEl ? inputEl.value : '', role);
+        }
+
+        async function refreshModelCatalog(forceRefresh = false) {
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            const apiVersion = document.getElementById('apiVersionSelect').value;
+            const hint = document.getElementById('modelStatusHint');
+            hint.textContent = '모델 목록 조회 중...';
+
+            try {
+                const { catalog, fromCache, fallback } = await window.GeminiClient.fetchModels(apiKey, apiVersion, forceRefresh);
+                cachedCatalog = catalog;
+                updateModelDatalist();
+                if (fallback) {
+                    hint.textContent = 'API 키가 비어 있어 기본 추천 목록을 표시합니다. 키 입력 후 [🔄 최신 모델 불러오기]를 누르면 실시간 목록을 가져옵니다.';
+                } else {
+                    hint.textContent = `✅ ${fromCache ? '캐시된' : '실시간'} 모델 로드 완료 (텍스트/비전 ${catalog.text.length}개 · 이미지 ${catalog.image.length}개 · 영상 ${catalog.video.length}개)`;
+                }
+            } catch (err) {
+                cachedCatalog = null;
+                updateModelDatalist();
+                hint.textContent = `⚠️ 모델 목록 조회 실패 (${err.message}) — 기본 추천 목록 또는 직접 입력을 사용하세요.`;
+            }
+        }
+
+        async function runRequest() {
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            const apiVersion = document.getElementById('apiVersionSelect').value;
+            const modelName = document.getElementById('modelInput').value.trim();
+            const prompt = document.getElementById('promptInput').value.trim();
+            const thinkingLevel = document.getElementById('thinkingLevelSelect').value;
+
+            if (!apiKey) return alert('Gemini API Key를 입력하세요.');
+            if (!prompt) return alert('프롬프트를 입력하세요.');
+
+            window.GeminiClient.saveApiKey(apiKey);
+            window.GeminiClient.saveApiVersion(apiVersion);
+            window.GeminiClient.savePreferredModel(currentMode === 'video' ? 'video' : (currentMode === 'image' ? 'image' : 'text'), modelName);
+
+            const runBtn = document.getElementById('runBtn');
+            const cancelBtn = document.getElementById('cancelVideoBtn');
+            const statusText = document.getElementById('statusText');
+            const outputText = document.getElementById('outputText');
+            const gallery = document.getElementById('imageGallery');
+            const videoGallery = document.getElementById('videoGallery');
+            const rawJson = document.getElementById('rawJsonOutput');
+
+            runBtn.disabled = true;
+            statusText.textContent = '요청 중...';
+            outputText.textContent = '응답을 기다리는 중입니다...';
+            gallery.innerHTML = '';
+            videoGallery.innerHTML = '';
+
+            try {
+                if (currentMode === 'video' || modelName.toLowerCase().includes('veo')) {
+                    abortVideoFlag = false;
+                    cancelBtn.style.display = 'inline-block';
+                    statusText.textContent = 'Veo 영상 생성 요청 전송 중...';
+                    const op = await window.GeminiClient.startVideoGeneration({
+                        apiKey,
+                        apiVersion,
+                        modelName,
+                        prompt,
+                        imageBase64: attachedBase64,
+                        imageMimeType: attachedMime,
+                        aspectRatio: document.getElementById('videoAspectSelect').value,
+                        resolution: document.getElementById('videoResolutionSelect').value,
+                        durationSeconds: document.getElementById('videoDurationSelect').value,
+                        personGeneration: document.getElementById('videoPersonSelect').value
+                    });
+
+                    rawJson.textContent = JSON.stringify(op, null, 2);
+                    const { data, videoUris } = await window.GeminiClient.pollVideoOperation({
+                        apiKey,
+                        apiVersion,
+                        operationName: op.name,
+                        onProgress: ({ attempt, elapsedSec }) => {
+                            statusText.textContent = `🎬 Veo 영상 생성 중... (${elapsedSec}초 경과 · 확인 #${attempt})`;
+                            outputText.textContent = `Google AI Studio(Veo) 서버에서 영상을 렌더링하고 있습니다...\n작업 ID: ${op.name}\n경과 시간: ${elapsedSec}초`;
+                        },
+                        shouldAbort: () => abortVideoFlag
+                    });
+
+                    rawJson.textContent = JSON.stringify(data, null, 2);
+                    document.getElementById('serverModelText').textContent = modelName;
+                    if (!videoUris || videoUris.length === 0) {
+                        outputText.textContent = '영상 생성 작업은 완료되었지만 반환된 영상 URI가 없습니다. 원시 JSON을 확인하세요.';
+                    } else {
+                        statusText.textContent = `영상 다운로드 중 (${videoUris.length}개)...`;
+                        for (let i = 0; i < videoUris.length; i++) {
+                            const blob = await window.GeminiClient.downloadVideoBlob({ apiKey, videoUri: videoUris[i] });
+                            appendGeneratedVideo(blob, i);
+                        }
+                        outputText.textContent = `🎬 Veo 영상 ${videoUris.length}개 생성 완료! 아래에서 미리보기·MP4 다운로드 또는 메인 슬라이서로 바로 보낼 수 있습니다.`;
+                    }
+                    statusText.textContent = '완료 ✅';
+                    return;
+                }
+
+                let data;
+                if (window.GeminiClient.isImagenModel(modelName)) {
+                    const payload = {
+                        instances: [{ prompt }],
+                        parameters: {
+                            sampleCount: parseInt(document.getElementById('sampleCountSelect').value) || 1,
+                            aspectRatio: document.getElementById('aspectRatioSelect').value || '1:1'
+                        }
+                    };
+                    data = await window.GeminiClient.callPredict({ apiKey, apiVersion, modelName, payload });
+                    renderImagenResults(data);
+                } else {
+                    const parts = [{ text: prompt }];
+                    if (attachedBase64 && attachedMime) {
+                        parts.push({ inlineData: { mimeType: attachedMime, data: attachedBase64 } });
+                    }
+                    const payload = { contents: [{ parts }] };
+                    if (currentMode === 'image' || window.GeminiClient.isImageGenModel(modelName)) {
+                        payload.generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
+                    } else if (thinkingLevel) {
+                        payload.generationConfig = { thinkingConfig: { thinkingLevel } };
+                    }
+                    data = await window.GeminiClient.callGenerateContent({ apiKey, apiVersion, modelName, payload });
+                    renderGenerateContentResults(data);
+                }
+
+                const usage = window.GeminiClient.extractUsageSummary(data);
+                document.getElementById('serverModelText').textContent = usage.modelVersion || modelName;
+                document.getElementById('inTok').textContent = usage.promptTokens;
+                document.getElementById('outTok').textContent = usage.outputTokens;
+                document.getElementById('thinkTok').textContent = usage.thoughtsTokens;
+                document.getElementById('cacheTok').textContent = usage.cachedTokens;
+                document.getElementById('totTok').textContent = usage.totalTokens;
+                rawJson.textContent = JSON.stringify(data, null, 2);
+                statusText.textContent = '완료 ✅';
+            } catch (err) {
+                statusText.textContent = '오류 ❌';
+                outputText.textContent = `오류 발생:\n${err.message}`;
+                rawJson.textContent = JSON.stringify(err.raw || { error: err.message }, null, 2);
+            } finally {
+                runBtn.disabled = false;
+                cancelBtn.style.display = 'none';
+            }
+        }
+
+        function appendGeneratedVideo(blob, idx) {
+            const videoGallery = document.getElementById('videoGallery');
+            const objUrl = URL.createObjectURL(blob);
+            const filename = `veo_gen_${Date.now()}_${idx + 1}.mp4`;
+            const card = document.createElement('div');
+            card.className = 'gen-img-card';
+            card.style.gridColumn = '1 / -1';
+            card.innerHTML = `
+                <video src="${objUrl}" controls loop autoplay muted style="max-width:100%; max-height:360px; border-radius:6px; background:#000;"></video>
+                <div style="display:flex; gap:8px; width:100%; flex-wrap:wrap;">
+                    <a href="${objUrl}" download="${filename}" class="btn btn-success" style="text-decoration:none; flex:1; text-align:center;">💾 MP4 다운로드</a>
+                    ${window.opener ? `<button type="button" class="btn btn-primary" style="flex:1;" id="sendToSlicerBtn_${idx}">🎞️ 메인 슬라이서로 바로 불러오기</button>` : ''}
+                </div>
+            `;
+            videoGallery.appendChild(card);
+
+            const sendBtn = document.getElementById(`sendToSlicerBtn_${idx}`);
+            if (sendBtn && window.opener) {
+                sendBtn.onclick = () => {
+                    window.opener.postMessage({
+                        type: 'GEMINI_VIDEO_LOAD_IN_SLICER',
+                        blob,
+                        filename
+                    }, '*');
+                    alert('메인 스프라이트 슬라이서로 생성된 MP4 영상을 전송했습니다!');
+                };
+            }
+        }
+
+        function appendGeneratedImage(dataUrl, idx) {
+            const gallery = document.getElementById('imageGallery');
+            const card = document.createElement('div');
+            card.className = 'gen-img-card';
+            card.innerHTML = `
+                <img src="${dataUrl}" alt="Generated ${idx + 1}">
+                <a href="${dataUrl}" download="gemini_gen_${Date.now()}_${idx + 1}.png" class="btn btn-success" style="text-decoration:none; width:100%; text-align:center;">💾 PNG 다운로드</a>
+            `;
+            gallery.appendChild(card);
+        }
+
+        function renderGenerateContentResults(data) {
+            const parts = data?.candidates?.[0]?.content?.parts || [];
+            const texts = [];
+            let imgIdx = 0;
+            parts.forEach(p => {
+                if (p.text) texts.push(p.text);
+                if (p.inlineData && p.inlineData.data) {
+                    const mime = p.inlineData.mimeType || 'image/png';
+                    appendGeneratedImage(`data:${mime};base64,${p.inlineData.data}`, imgIdx++);
+                }
+            });
+            document.getElementById('outputText').textContent = texts.length ? texts.join('\n\n') : (imgIdx > 0 ? `이미지 ${imgIdx}장 생성 완료!` : '(텍스트 응답 없음)');
+        }
+
+        function renderImagenResults(data) {
+            const preds = data?.predictions || [];
+            preds.forEach((p, idx) => {
+                if (p.bytesBase64Encoded) {
+                    const mime = p.mimeType || 'image/png';
+                    appendGeneratedImage(`data:${mime};base64,${p.bytesBase64Encoded}`, idx);
+                }
+            });
+            document.getElementById('outputText').textContent = preds.length ? `Imagen 이미지 ${preds.length}장 생성 완료!` : '(생성된 이미지가 없습니다)';
+        }
+
+        init();
+    </script>
+</body>
+</html>
