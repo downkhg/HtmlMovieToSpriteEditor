@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 특정 프레임 1장 단독 PNG 출력 기능(크롭/크로마키/해상도 설정 반영) 추가 및 유니티 종속 기능(.anim 클립, Texture GUID) 전면 제거
+마지막수정사항: 스토리보드 카드(✏️/더블클릭)·타임라인 상태 바(✏️)·프레임 편집기 상단 헤더에서 상태(프레임 그룹) 이름을 즉시 인라인 수정하고 전체 UI·extraSegments 참조를 동시 동기화하는 renameState 기능 추가
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -486,8 +486,8 @@
         }
 
         .inspector-preview-col {
-            width: 200px;
-            min-width: 160px;
+            width: 220px;
+            min-width: 185px;
             display: flex;
             flex-direction: column;
             gap: 6px;
@@ -498,6 +498,7 @@
 
         .inspector-preview-player-bar {
             display: flex;
+            flex-wrap: wrap;
             gap: 4px;
             align-items: center;
             width: 100%;
@@ -536,8 +537,9 @@
         }
 
         .filmstrip-card {
-            flex: 0 0 68px;
-            height: 94px;
+            position: relative;
+            flex: 0 0 72px;
+            height: 96px;
             background: var(--panel-accent);
             border: 1px solid var(--border-color);
             border-radius: 6px;
@@ -565,11 +567,290 @@
         .filmstrip-thumb {
             width: 100%;
             flex: 1;
-            min-height: 40px;
+            min-height: 0;
+            height: 0;
             object-fit: contain;
-            background: #000;
+            background-image: linear-gradient(45deg, #1c1c28 25%, transparent 25%),
+                              linear-gradient(-45deg, #1c1c28 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #1c1c28 75%),
+                              linear-gradient(-45deg, transparent 75%, #1c1c28 75%);
+            background-size: 10px 10px;
+            background-position: 0 0, 0 5px, 5px -5px, -5px 0px;
+            background-color: #12121c;
             border-radius: 4px;
             image-rendering: pixelated;
+        }
+
+        .filmstrip-export-btn {
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            border-radius: 4px;
+            border: 1px solid rgba(80, 250, 123, 0.75);
+            background: rgba(15, 15, 24, 0.88);
+            color: var(--success-color);
+            font-size: 11px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.15s ease, transform 0.12s ease, background-color 0.15s ease;
+            z-index: 5;
+        }
+
+        .filmstrip-card:hover .filmstrip-export-btn,
+        .filmstrip-card.active-frame .filmstrip-export-btn,
+        .filmstrip-export-btn:focus-visible {
+            opacity: 1;
+        }
+
+        .filmstrip-export-btn:hover {
+            background: var(--success-color);
+            color: #0f0f16;
+            transform: scale(1.08);
+        }
+
+        .preview-quick-export-overlay {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 6;
+            padding: 3px 7px;
+            border-radius: 5px;
+            border: 1px solid rgba(80, 250, 123, 0.8);
+            background: rgba(15, 15, 24, 0.84);
+            color: var(--success-color);
+            font-size: 0.72em;
+            font-weight: 700;
+            font-family: monospace;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            opacity: 0.72;
+            transition: opacity 0.15s ease, transform 0.12s ease, background-color 0.15s ease;
+            backdrop-filter: blur(4px);
+        }
+
+        .center-preview-canvas-wrapper:hover .preview-quick-export-overlay,
+        #vePreviewContainer:hover .preview-quick-export-overlay,
+        .preview-quick-export-overlay:hover,
+        .preview-quick-export-overlay:focus-visible {
+            opacity: 1;
+        }
+
+        .preview-quick-export-overlay:hover {
+            background: var(--success-color);
+            color: #0f0f16;
+            transform: scale(1.04);
+        }
+
+        /* Manual Frame Visual Editor Card & Preview Fixes */
+        .ve-frame-card {
+            position: relative;
+            background-color: var(--panel-accent);
+            border: 2px solid var(--border-color);
+            border-radius: 6px;
+            padding: 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            transition: border-color 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
+            user-select: none;
+        }
+
+        .ve-frame-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .ve-thumb-box {
+            width: 100%;
+            aspect-ratio: 1;
+            position: relative;
+            overflow: hidden;
+            border-radius: 4px;
+            background-color: #12121c;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ve-thumb-box.checkerboard-bg,
+        #vePreviewContainer.checkerboard-bg {
+            background-image: linear-gradient(45deg, #1c1c28 25%, transparent 25%),
+                              linear-gradient(-45deg, #1c1c28 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #1c1c28 75%),
+                              linear-gradient(-45deg, transparent 75%, #1c1c28 75%);
+            background-size: 14px 14px;
+            background-position: 0 0, 0 7px, 7px -7px, -7px 0px;
+            background-color: #12121c !important;
+        }
+
+        .ve-thumb-img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            padding: 3px;
+            box-sizing: border-box;
+            image-rendering: pixelated;
+        }
+
+        .ve-card-actions {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            display: flex;
+            gap: 3px;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            z-index: 6;
+        }
+
+        .ve-frame-card:hover .ve-card-actions,
+        .ve-card-actions:focus-within {
+            opacity: 1;
+        }
+
+        .ve-card-action-btn {
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            background: rgba(15, 15, 24, 0.9);
+            color: var(--text-color);
+            font-size: 11px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .ve-card-action-btn.export-btn {
+            border-color: rgba(80, 250, 123, 0.8);
+            color: var(--success-color);
+        }
+
+        .ve-card-action-btn.export-btn:hover {
+            background: var(--success-color);
+            color: #0f0f16;
+            transform: scale(1.08);
+        }
+
+        .ve-card-action-btn.preview-btn {
+            border-color: rgba(139, 233, 253, 0.8);
+            color: var(--info-color);
+        }
+
+        .ve-card-action-btn.preview-btn:hover {
+            background: var(--info-color);
+            color: #0f0f16;
+            transform: scale(1.08);
+        }
+
+        #vePreviewContainer {
+            width: 100%;
+            height: 240px;
+            max-height: 240px;
+            flex-shrink: 0;
+            margin: 0 auto;
+            background-color: #12121c;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: var(--card-shadow);
+            position: relative;
+            padding: 6px;
+            box-sizing: border-box;
+        }
+
+        #vePreviewCanvas {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            display: block;
+            object-fit: contain;
+            image-rendering: pixelated;
+        }
+
+        /* Locked / Unavailable Option Controls & Instant Hover Reason Tooltip */
+        .option-locked {
+            background-color: rgba(255, 184, 108, 0.08) !important;
+            border: 1px dashed rgba(255, 184, 108, 0.58) !important;
+            color: #b4a9c2 !important;
+            cursor: not-allowed !important;
+            opacity: 0.78 !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .option-locked:hover {
+            background-color: rgba(255, 184, 108, 0.16) !important;
+            border-color: rgba(255, 184, 108, 0.95) !important;
+            box-shadow: 0 0 0 1px rgba(255, 184, 108, 0.35);
+        }
+
+        input[type="range"].option-locked {
+            background-color: transparent !important;
+            border: none !important;
+            opacity: 0.45 !important;
+            filter: grayscale(0.75);
+        }
+
+        input[type="color"].option-locked {
+            opacity: 0.45 !important;
+            filter: grayscale(0.65);
+        }
+
+        label.option-locked-label {
+            color: #c9a77c !important;
+            cursor: not-allowed !important;
+            opacity: 0.8;
+        }
+
+        label.option-locked-label::after {
+            content: ' 🔒';
+            font-size: 0.88em;
+        }
+
+        #optionLockTooltip {
+            position: fixed;
+            z-index: 99999;
+            pointer-events: none;
+            display: none;
+            max-width: 300px;
+            padding: 8px 11px;
+            border-radius: 7px;
+            background: rgba(20, 18, 32, 0.96);
+            border: 1px solid rgba(255, 184, 108, 0.7);
+            border-left: 3px solid #ffb86c;
+            color: #f8f8f2;
+            font-size: 0.78rem;
+            line-height: 1.45;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(6px);
+            word-break: keep-all;
+        }
+
+        #optionLockTooltip .lock-tip-title {
+            color: #ffb86c;
+            font-weight: 700;
+            margin-bottom: 2px;
+            display: block;
         }
 
         .filmstrip-card .frame-num {
@@ -581,6 +862,106 @@
 
         .filmstrip-card.active-frame .frame-num {
             color: var(--accent-color);
+        }
+
+        .filmstrip-card.extra-segment-frame {
+            border-color: rgba(139, 233, 253, 0.7);
+            background-color: rgba(139, 233, 253, 0.08);
+        }
+
+        .filmstrip-card.pingpong-frame {
+            border-color: rgba(189, 147, 249, 0.75);
+            background-color: rgba(189, 147, 249, 0.1);
+        }
+
+        .filmstrip-card .frame-badge {
+            font-size: 0.62em;
+            line-height: 1;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-weight: 700;
+            margin-top: 1px;
+        }
+
+        .filmstrip-card .frame-badge.badge-extra {
+            background: rgba(139, 233, 253, 0.2);
+            color: var(--info-color);
+        }
+
+        .filmstrip-card .frame-badge.badge-pingpong {
+            background: rgba(189, 147, 249, 0.25);
+            color: #d6bcfa;
+        }
+
+        .btn-pingpong-active {
+            background-color: rgba(189, 147, 249, 0.25) !important;
+            border-color: #bd93f9 !important;
+            color: #e9d8fd !important;
+            box-shadow: 0 0 8px rgba(189, 147, 249, 0.45);
+        }
+
+        .btn-extraseg-active {
+            background-color: rgba(139, 233, 253, 0.18) !important;
+            border-color: var(--info-color) !important;
+            color: var(--info-color) !important;
+        }
+
+        .audio-timeline-bar {
+            display: flex;
+            width: 100%;
+            height: 22px;
+            border-radius: 5px;
+            overflow: hidden;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+        }
+
+        .audio-timeline-block {
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.68em;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding: 0 4px;
+            border-right: 1px solid rgba(0, 0, 0, 0.35);
+        }
+
+        .audio-timeline-block:last-child {
+            border-right: none;
+        }
+
+        .audio-timeline-block.block-sound {
+            background: linear-gradient(90deg, rgba(80, 250, 123, 0.32), rgba(80, 250, 123, 0.5));
+            color: #d9ffe5;
+        }
+
+        .audio-timeline-block.block-silence-seg {
+            background: repeating-linear-gradient(45deg, rgba(139, 233, 253, 0.16), rgba(139, 233, 253, 0.16) 6px, rgba(15, 15, 22, 0.45) 6px, rgba(15, 15, 22, 0.45) 12px);
+            color: var(--info-color);
+        }
+
+        .audio-timeline-block.block-silence-pp {
+            background: repeating-linear-gradient(45deg, rgba(189, 147, 249, 0.22), rgba(189, 147, 249, 0.22) 6px, rgba(15, 15, 22, 0.45) 6px, rgba(15, 15, 22, 0.45) 12px);
+            color: #d6bcfa;
+        }
+
+        .seg-item-card {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .seg-item-card.editing {
+            border-color: var(--info-color);
+            box-shadow: 0 0 8px rgba(139, 233, 253, 0.25);
         }
 
         /* Tab 2: Prompt Grid */
@@ -624,6 +1005,8 @@
         .center-preview-canvas-wrapper canvas {
             max-width: 100%;
             max-height: 100%;
+            width: auto;
+            height: auto;
             object-fit: contain;
             image-rendering: pixelated;
         }
@@ -948,6 +1331,43 @@
             box-shadow: 0 0 10px var(--accent-glow);
         }
 
+        .state-card-rename-btn {
+            background: rgba(139, 233, 253, 0.1);
+            border: 1px solid rgba(139, 233, 253, 0.35);
+            color: var(--info-color);
+            border-radius: 3px;
+            width: 18px;
+            height: 18px;
+            padding: 0;
+            font-size: 0.65em;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .state-card-rename-btn:hover {
+            background: var(--info-color);
+            color: #0f0f16;
+        }
+
+        .state-inline-rename-input {
+            width: 100%;
+            min-width: 60px;
+            height: 22px;
+            padding: 1px 5px;
+            font-size: 0.82em;
+            font-weight: 700;
+            color: var(--accent-color);
+            background: var(--input-bg);
+            border: 1px solid var(--info-color);
+            border-radius: 4px;
+            outline: none;
+            box-shadow: 0 0 6px rgba(139, 233, 253, 0.35);
+        }
+
         .state-storyboard-card.is-dragging {
             opacity: 0.45;
             transform: scale(0.96);
@@ -1263,6 +1683,7 @@
         }
 
         .spritesheet-preview-box {
+            position: relative;
             width: 260px;
             height: 240px;
             margin: 0 auto;
@@ -1274,6 +1695,35 @@
             justify-content: center;
             align-items: center;
             padding: 10px;
+        }
+
+        .spritesheet-outdated-badge {
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 8;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(24, 18, 12, 0.92);
+            border: 1px solid rgba(255, 184, 108, 0.85);
+            color: #ffb86c;
+            font-size: 0.7em;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(4px);
+            transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        }
+
+        .spritesheet-outdated-badge:hover {
+            background: #ffb86c;
+            color: #141220;
+            transform: translateX(-50%) scale(1.03);
         }
 
         #spritesheetCanvas {
@@ -1519,13 +1969,14 @@
                     </div>
                 </div>
 
-                <!-- Video Player Controls -->
+                    <!-- Video Player Controls -->
                 <div class="left-player-controls">
                     <button onclick="playActiveState(false)" class="btn-outline btn-icon" title="▶ 재생 (현재 선택된 상태 구간)">▶</button>
                     <button onclick="playActiveState(true)" class="btn-outline btn-icon" title="🔄 반복 재생 (현재 상태 루프)">🔄</button>
                     <button onclick="pauseVideo()" class="btn-outline btn-icon" style="border-color: var(--end-color); color: var(--end-color);" title="⏸ 일시 정지">⏸</button>
                     <button onclick="stopVideo()" class="btn-outline btn-icon" title="⏹ 처음 프레임으로 리셋">⏹</button>
-                    <button id="sourceCheckerboardBtn" onclick="toggleSourcePreviewCheckerboard()" class="btn-outline btn-icon" style="margin-left: auto;" title="🏁 소스 비디오 미리보기 체커보드/배경색 토글">🏁</button>
+                    <button id="sourceQuickExportBtn" type="button" onclick="exportSourceVideoCurrentSingleFrame()" class="btn-outline btn-icon" style="margin-left: auto; border-color: var(--success-color); color: var(--success-color);" title="📸 현재 소스 비디오 미리보기 화면의 프레임 1장을 PNG로 바로 내보내기">📸</button>
+                    <button id="sourceCheckerboardBtn" onclick="toggleSourcePreviewCheckerboard()" class="btn-outline btn-icon" title="🏁 소스 비디오 미리보기 체커보드/배경색 토글">🏁</button>
                 </div>
 
                 <!-- Left Panel Sub-Tabs -->
@@ -1822,6 +2273,11 @@
                         <div class="inspector-preview-col">
                             <div class="center-preview-canvas-wrapper checkerboard-bg" id="centerPreviewCanvasWrapper">
                                 <canvas id="centerPreviewCanvas" width="256" height="256"></canvas>
+                                <button type="button" id="centerPreviewQuickExportBtn" class="preview-quick-export-overlay"
+                                    onclick="exportCurrentPreviewSingleFrame()"
+                                    title="현재 미리보기 중인 프레임 1장을 설정된 크롭/크로마키/해상도대로 PNG 바로 내보내기">
+                                    📸 <span id="centerPreviewQuickExportLabel">F0</span>
+                                </button>
                                 <div id="centerPreviewNoFrames"
                                     style="display:none; position: absolute; color: var(--text-muted); font-size: 0.75em; text-align: center; padding: 6px;">
                                     비디오 로드 후 재생됩니다.
@@ -1861,8 +2317,8 @@
                                 <span style="font-size: 0.85em; font-weight: bold; color: var(--text-color);">
                                     🎞️ 구간 프레임 필름스트립 (<span id="filmstripStateLabel" style="color: var(--accent-color);">-</span>)
                                 </span>
-                                <span style="font-size: 0.78em; color: var(--text-muted);">
-                                    프레임 클릭 시 타임라인 즉시 이동
+                                <span style="font-size: 0.76em; color: var(--text-muted);">
+                                    클릭: 이동 · 카드 우상단 📸: 1프레임 바로 저장
                                 </span>
                             </div>
                             <div class="filmstrip-track" id="centerFrameFilmstrip">
@@ -1910,14 +2366,30 @@
                     <!-- Tab 3: Sound & Motion Export Info -->
                     <div class="inspector-tab-content" id="inspectorTabAudio">
                         <div style="display: flex; flex-direction: column; gap: 8px; padding: 4px; width: 100%;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; background: var(--panel-accent); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
-                                <div>
-                                    <div style="font-weight: bold; font-size: 0.88em; color: var(--text-color);">🎵 비디오 오디오 정보 및 추출</div>
-                                    <div style="font-size: 0.76em; color: var(--text-muted); margin-top: 2px;" id="inspectorAudioRangeInfo">현재 선택된 구간의 오디오 정보가 표시됩니다.</div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--panel-accent); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                <div style="flex: 1; min-width: 200px;">
+                                    <div style="font-weight: bold; font-size: 0.88em; color: var(--text-color);">🎵 오디오 동기화 정보 (추가 구간 / 핑퐁 무음 공백 자동 반영)</div>
+                                    <div style="font-size: 0.76em; color: var(--text-muted); margin-top: 3px;" id="inspectorAudioRangeInfo">현재 선택된 구간의 오디오 정보가 표시됩니다.</div>
                                 </div>
-                                <button onclick="extractAudioForActiveState()" class="btn-outline btn-icon" style="border-color: var(--accent-color); color: var(--accent-color);" title="현재 구간의 오디오를 WAV 파일로 추출">
-                                    🔊 WAV 추출
-                                </button>
+                                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                    <button onclick="previewActiveStateAudio()" class="btn-outline btn-icon" style="border-color: var(--success-color); color: var(--success-color);" title="무음 공백이 반영된 합성 WAV 오디오 바로 미리듣기">
+                                        ▶️ 미리듣기
+                                    </button>
+                                    <button onclick="extractAudioForActiveState()" class="btn-outline btn-icon" style="border-color: var(--accent-color); color: var(--accent-color);" title="현재 상태의 합성 오디오(무음 공백 포함)를 WAV 파일로 다운로드">
+                                        🔊 WAV 다운로드
+                                    </button>
+                                    <button onclick="window.open('HtmlPageSamples/VideoToWave.html', '_blank')" class="btn-outline btn-icon" style="font-size: 0.75em; padding: 3px 6px;" title="별도 VideoToWave 도구 열기">
+                                        ↗️
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px; background: var(--panel-accent); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.74em; color: var(--text-muted);">
+                                    <span>📊 오디오 / 무음(공백) 구간 타임라인</span>
+                                    <span id="inspectorAudioDurationSummary" style="font-family: monospace; color: var(--info-color);">-</span>
+                                </div>
+                                <div id="inspectorAudioTimelineBar" class="audio-timeline-bar"></div>
+                                <audio id="inspectorAudioPreviewPlayer" controls style="width: 100%; height: 32px; margin-top: 4px; display: none;"></audio>
                             </div>
                         </div>
                     </div>
@@ -1932,9 +2404,18 @@
                         <div class="timeline-state-editor"
                             style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                             <label style="font-size: 0.88em; color: var(--text-color); white-space: nowrap;">상태:</label>
-                            <select id="activeStateSelect" style="width: 140px; height: 24px; padding: 2px 4px; font-size: 0.8em; margin-bottom: 0;">
-                                <!-- State Options populated dynamically -->
-                            </select>
+                            <div style="display: flex; align-items: center; gap: 4px;">
+                                <select id="activeStateSelect" style="width: 140px; height: 24px; padding: 2px 4px; font-size: 0.8em; margin-bottom: 0;">
+                                    <!-- State Options populated dynamically -->
+                                </select>
+                                <input type="text" id="timelineStateRenameInput" class="state-inline-rename-input"
+                                    style="display: none; width: 140px; height: 24px;"
+                                    placeholder="새 상태 이름 입력">
+                                <button type="button" id="timelineStateRenameBtn" onclick="startTimelineStateInlineRename()"
+                                    class="btn-outline btn-icon"
+                                    style="height: 24px; padding: 0 6px; font-size: 0.76em; border-color: var(--info-color); color: var(--info-color);"
+                                    title="현재 선택된 상태(프레임 그룹) 이름 바로 수정">✏️</button>
+                            </div>
 
                             <div style="display: flex; align-items: center; gap: 4px;">
                                 <label style="font-size: 0.8em; color: var(--start-color); font-weight: bold; white-space: nowrap;">시작:</label>
@@ -2024,12 +2505,12 @@
                 <div class="side-tab-content active" id="rightTabSprite">
                     <div class="flex-row">
                         <div class="form-group" style="flex: 0.7;">
-                            <label title="스프라이트 시트 가로 열(Columns) 개수">열(Cols)</label>
+                            <label id="spriteColsLabel" title="스프라이트 시트 가로 열(Columns) 개수">열(Cols)</label>
                             <input type="number" id="spriteCols" value="4" min="1" max="100" style="padding: 3px 6px;" oninput="onSpriteColsManualInput()">
                         </div>
                         <div class="form-group" style="flex: 1.3;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-                                <label style="margin-bottom: 0;">프레임 W x H</label>
+                                <label id="frameDimsLabel" style="margin-bottom: 0;">프레임 W x H</label>
                                 <label style="font-size: 0.72em; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 3px;" title="체크 시 선택한 기본해상도 및 크롭 비율에 맞춰 W x H가 자동 계산됩니다. 해제 시 수동 입력 가능">
                                     <input type="checkbox" id="autoFrameAspectMatch" checked onchange="toggleAutoFrameAspectMatch(this)" style="width: 12px; height: 12px; cursor: pointer;">
                                     <span>비율 자동</span>
@@ -2053,14 +2534,16 @@
                                 <option value="auto">자동(긴 축)</option>
                                 <option value="square">1:1 정사각 고정</option>
                                 <option value="native">원본 크롭(1:1픽셀)</option>
+                                <option value="custom">사용자 (직접 입력)</option>
                             </select>
                         </div>
-                        <div style="display: flex; gap: 2px; flex: 1; justify-content: flex-end;" id="baseResolutionPresetGroup">
+                        <div style="display: flex; gap: 2px; flex: 1; justify-content: flex-end; flex-wrap: wrap;" id="baseResolutionPresetGroup">
                             <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="native" onclick="setBaseFrameResolution('native')" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="비디오 원본 크롭 픽셀 해상도(1:1)로 맞춤">원본</button>
                             <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="64" onclick="setBaseFrameResolution(64)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 64px 기본해상도로 맞춤">64p</button>
                             <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="128" onclick="setBaseFrameResolution(128)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 128px 기본해상도로 맞춤">128p</button>
                             <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="256" onclick="setBaseFrameResolution(256)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 256px 기본해상도로 맞춤">256p</button>
                             <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="512" onclick="setBaseFrameResolution(512)" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="기준 512px 기본해상도로 맞춤">512p</button>
+                            <button type="button" class="btn-outline btn-icon preset-res-btn" data-res="custom" onclick="setBaseFrameResolution('custom')" style="height: 20px; font-size: 0.68em; padding: 0 4px;" title="프레임 W × H 해상도를 직접 수동 입력합니다">사용자</button>
                         </div>
                     </div>
 
@@ -2076,7 +2559,7 @@
                     <!-- 1:1 Square Texture Optimization & Power-of-Two Controls -->
                     <div style="display: flex; gap: 4px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <label style="font-size: 0.74em; cursor: pointer; color: var(--text-color); margin: 0; display: flex; align-items: center; gap: 3px;" title="저장된 프레임 수에 맞춰 열×행 배치와 전체 텍스처 사이즈를 1:1 정사각형 이미지로 자동 최적화합니다.">
+                            <label id="autoFitSquare1to1Label" style="font-size: 0.74em; cursor: pointer; color: var(--text-color); margin: 0; display: flex; align-items: center; gap: 3px;" title="저장된 프레임 수에 맞춰 열×행 배치와 전체 텍스처 사이즈를 1:1 정사각형 이미지로 자동 최적화합니다.">
                                 <input type="checkbox" id="autoFitSquare1to1" checked style="width:13px; height:13px; cursor:pointer; margin:0;" onchange="onAutoFitSquare1to1Change(this)">
                                 <span>1:1 정사각 최적화</span>
                             </label>
@@ -2085,7 +2568,7 @@
                                 <span>2^n(Po2)</span>
                             </label>
                         </div>
-                        <button onclick="recommendOptimalPo2()" class="btn-outline btn-icon" style="height: 20px; padding: 0 6px; font-size: 0.72em; margin:0; border-color:var(--info-color); color:var(--info-color);" title="저장된 프레임 수와 기본해상도에 맞춘 최적 1:1 텍스처 및 그리드 자동 계산">💡 1:1 추천</button>
+                        <button id="recommendPo2Btn" onclick="recommendOptimalPo2()" class="btn-outline btn-icon" style="height: 20px; padding: 0 6px; font-size: 0.72em; margin:0; border-color:var(--info-color); color:var(--info-color);" title="저장된 프레임 수와 기본해상도에 맞춘 최적 1:1 텍스처 및 그리드 자동 계산">💡 1:1 추천</button>
                     </div>
 
                     <!-- Real-time Texture & Frame Packing Info Badge -->
@@ -2095,11 +2578,14 @@
 
                     <div class="spritesheet-preview-box" style="height: 130px; margin: 2px 0;">
                         <canvas id="spritesheetCanvas" width="256" height="256"></canvas>
+                        <button type="button" id="spritesheetOutdatedBadge" class="spritesheet-outdated-badge" onclick="generateSpriteSheet()" title="설정이 변경되어 현재 시트 미리보기가 최신 상태가 아닙니다. 클릭하여 다시 생성하세요.">
+                            ⚠️ 변경됨 · ⚡ 다시 생성
+                        </button>
                     </div>
 
                     <div style="display: flex; gap: 6px;">
-                        <button onclick="generateSpriteSheet()" class="btn-outline btn-icon" style="flex: 1;" title="⚡ 스프라이트 시트 캔버스 미리보기 생성">⚡ 미리보기</button>
-                        <button onclick="downloadSpriteSheet()" class="btn-success btn-icon" style="flex: 1.2;" title="💾 스프라이트 시트 이미지 파일 다운로드 (.png)">💾 PNG</button>
+                        <button id="btnGenerateSpriteSheet" onclick="generateSpriteSheet()" class="btn-outline btn-icon" style="flex: 1;" title="⚡ 스프라이트 시트 캔버스 미리보기 생성">⚡ 미리보기</button>
+                        <button id="btnDownloadSpriteSheet" onclick="downloadSpriteSheet()" class="btn-success btn-icon" style="flex: 1.2;" title="💾 스프라이트 시트 이미지 파일 다운로드 (.png)">💾 PNG</button>
                     </div>
 
                     <!-- Single Frame Export Bar -->
@@ -2107,7 +2593,7 @@
                         <label for="singleExportFrameInput" style="font-size: 0.74em; color: var(--text-muted); white-space: nowrap; margin: 0;" title="단독 출력할 특정 프레임 번호 (0부터 시작)">프레임:</label>
                         <input type="number" id="singleExportFrameInput" value="0" min="0" style="width: 58px; height: 22px; padding: 2px 4px; font-size: 0.78em; text-align: right;" title="단독 PNG로 출력할 프레임 번호">
                         <button type="button" onclick="syncSingleExportFrameInput()" class="btn-outline btn-icon" style="height: 22px; padding: 0 6px; font-size: 0.72em;" title="현재 미리보기/재생 중인 프레임 번호로 맞추기">📍 현재</button>
-                        <button type="button" onclick="exportSingleFrameFromInput()" class="btn-outline btn-icon" style="flex: 1; height: 22px; padding: 0 6px; font-size: 0.74em; border-color: var(--success-color); color: var(--success-color); font-weight: bold;" title="지정한 프레임 1장만 현재 크롭/크로마키/해상도 설정대로 PNG 다운로드">📸 1프레임 PNG</button>
+                        <button id="btnExportSingleFrameRight" type="button" onclick="exportSingleFrameFromInput()" class="btn-outline btn-icon" style="flex: 1; height: 22px; padding: 0 6px; font-size: 0.74em; border-color: var(--success-color); color: var(--success-color); font-weight: bold;" title="지정한 프레임 1장만 현재 크롭/크로마키/해상도 설정대로 PNG 다운로드">📸 1프레임 PNG</button>
                     </div>
                 </div>
 
@@ -2118,7 +2604,7 @@
                         <input type="text" id="characterIdInput" value="" placeholder="캐릭터 ID 입력" style="padding: 3px 6px;">
                     </div>
 
-                    <button onclick="downloadAllResourcesZip()" class="btn-success btn-icon"
+                    <button id="btnDownloadAllZip" onclick="downloadAllResourcesZip()" class="btn-success btn-icon"
                         style="background-color: var(--info-color); border: none; font-weight:bold; width: 100%;"
                         title="📦 모든 스프라이트 PNG, 사운드 WAV, 프로젝트 JSON 및 상태별 CSV 설정을 하나의 ZIP으로 압축 다운로드">
                         📦 전체 ZIP 다운로드 (CSV 포함)
@@ -2132,7 +2618,7 @@
 
                     <hr style="border-color: var(--border-color); margin: 4px 0;">
 
-                    <button onclick="extractActiveStateAudio()" class="btn-outline btn-icon"
+                    <button id="btnExtractAudioRight" onclick="extractActiveStateAudio()" class="btn-outline btn-icon"
                         style="border-color: var(--info-color); color: var(--info-color); width: 100%;"
                         title="🔊 선택된 상태의 음성 트랙을 WAV 오디오 파일로 추출">
                         🔊 WAV 음성 추출
@@ -2309,10 +2795,18 @@
     <div id="manualFrameEditorModal" class="prompt-modal-overlay">
         <div class="prompt-modal-container"
             style="background-color: var(--panel-bg); width: 95%; max-width: 1200px; height: 90%; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); box-shadow: var(--card-shadow);">
-            <div class="prompt-modal-header">
-                <h3 class="prompt-modal-title"
-                    style="display:flex; align-items:center; gap:8px; margin: 0; color: var(--accent-color); font-size:1.25em; font-family: var(--font-title); font-weight: 700;">
-                    🎞️ 프레임 수동 비주얼 편집기</h3>
+            <div class="prompt-modal-header" style="gap: 12px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; min-width: 260px;">
+                    <h3 class="prompt-modal-title"
+                        style="display:flex; align-items:center; gap:8px; margin: 0; color: var(--accent-color); font-size:1.2em; font-family: var(--font-title); font-weight: 700; white-space: nowrap;">
+                        🎞️ 프레임 수동 비주얼 편집기</h3>
+                    <div style="display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.28); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color);">
+                        <label for="veStateNameInput" style="font-size: 0.78em; color: var(--text-muted); margin: 0; white-space: nowrap; font-weight: 600;">✏️ 상태(파일) 이름:</label>
+                        <input type="text" id="veStateNameInput" oninput="onVeStateNameInputChange(this.value)"
+                            style="width: 170px; height: 26px; padding: 2px 8px; font-size: 0.86em; font-weight: bold; color: var(--accent-color); background: var(--input-bg); border: 1px solid var(--info-color); border-radius: 4px;"
+                            placeholder="상태명 (예: idle, walk)">
+                    </div>
+                </div>
                 <button type="button" class="prompt-modal-close" onclick="closeManualFrameVisualEditor()">✕ 닫기</button>
             </div>
 
@@ -2322,7 +2816,10 @@
                     style="flex: 1; border-right: 1px solid var(--border-color); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px;">
                     <div
                         style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <h2 style="margin:0;">🖼️ 프레임 선택 목록 (<span id="veStateName">-</span>)</h2>
+                        <div>
+                            <h2 style="margin:0;">🖼️ 프레임 선택 목록 (<span id="veStateName">-</span>)</h2>
+                            <div style="font-size:0.74em; color:var(--text-muted); margin-top:2px;">클릭: 선택 토글 · Shift+클릭: 범위 선택 · 카드 우상단 👁️ 미리보기 / 📸 1프레임 바로 저장</div>
+                        </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             <button onclick="toggleAllVisualFrames(true)" class="btn-outline"
                                 style="padding:4px 8px; font-size:0.8em; margin:0;">전체 선택</button>
@@ -2333,6 +2830,12 @@
                                 style="padding:4px 8px; font-size:0.8em; margin:0;">1칸 건너뜀 (x2)</button>
                             <button onclick="applyPresetFrameSkip(3)" class="btn-outline"
                                 style="padding:4px 8px; font-size:0.8em; margin:0;">2칸 건너뜀 (x3)</button>
+                            <button id="vePingPongBtn" onclick="toggleActiveStatePingPong()" class="btn-outline"
+                                style="padding:4px 8px; font-size:0.8em; margin:0;"
+                                title="핑퐁(Ping-Pong) 토글: 역재생 복귀 프레임을 자동 추가하고 복귀 구간 음성은 무음(공백) 처리">🔁 핑퐁</button>
+                            <button id="veExtraSegBtn" onclick="openSegmentSliceModal()" class="btn-outline"
+                                style="padding:4px 8px; font-size:0.8em; margin:0;"
+                                title="스프라이트 일부 구간 떼어와 추가/편집 (추가 구간 음성 무음 공백 자동 동기화)">✂️ 구간 추가</button>
                         </div>
                     </div>
 
@@ -2344,30 +2847,38 @@
 
                 <!-- Right Panel: Playback -->
                 <div
-                    style="width: 340px; padding: 20px; display: flex; flex-direction: column; gap: 20px; background-color: var(--panel-accent); overflow-y: auto;">
-                    <h2>🎬 실시간 애니메이션 미리보기</h2>
+                    style="width: 340px; padding: 18px; display: flex; flex-direction: column; gap: 14px; background-color: var(--panel-accent); overflow-y: auto;">
+                    <h2 style="margin: 0;">🎬 실시간 애니메이션 미리보기</h2>
 
-                    <!-- Preview container: flexible, maintains crop aspect ratio -->
-                    <div id="vePreviewContainer"
-                        style="width: 100%; max-width: 300px; margin: 0 auto; background-color: #000; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; display: flex; justify-content: center; align-items: center; box-shadow: var(--card-shadow); position: relative;">
-                        <canvas id="vePreviewCanvas" width="256" height="256"
-                            style="width: 100%; height: auto; display: block; object-fit: contain; image-rendering: pixelated;"></canvas>
+                    <!-- Preview container: fixed height + contain so image is never cropped -->
+                    <div id="vePreviewContainer" class="checkerboard-bg">
+                        <canvas id="vePreviewCanvas" width="256" height="256"></canvas>
+                        <button type="button" id="vePreviewQuickExportBtn" class="preview-quick-export-overlay"
+                            onclick="exportVeCurrentSingleFrame()"
+                            title="현재 미리보기 중인 프레임 1장을 설정된 크롭/크로마키/해상도대로 PNG 바로 내보내기">
+                            📸 <span id="vePreviewQuickExportLabel">F0</span>
+                        </button>
                         <div id="veNoFramesMsg"
                             style="position: absolute; color: var(--text-muted); text-align: center; font-size: 0.85em; display: none;">
                             선택된 프레임 없음</div>
                     </div>
 
                     <div
-                        style="display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: -10px;">
+                        style="display: flex; gap: 5px; justify-content: center; align-items: center; flex-wrap: wrap;">
                         <button id="vePlayBtn" onclick="toggleVePreviewPlayback()" class="btn-outline"
-                            style="padding: 6px 14px; font-size: 0.85em; flex: 1;">⏸ 일시정지</button>
-                        <span id="veFrameIndexCounter"
-                            style="font-size:0.85em; color:var(--text-muted); font-family: monospace; width: 80px; text-align: center;">0
-                            / 0</span>
+                            style="padding: 5px 10px; font-size: 0.82em; flex: 1; min-width: 82px;">⏸ 일시정지</button>
+                        <button type="button" onclick="stepVePreviewFrame(-1)" class="btn-outline"
+                            style="padding: 5px 8px; font-size: 0.82em;" title="이전 프레임으로 1프레임 이동 (←)">⏮️</button>
+                        <button type="button" onclick="stepVePreviewFrame(1)" class="btn-outline"
+                            style="padding: 5px 8px; font-size: 0.82em;" title="다음 프레임으로 1프레임 이동 (→)">⏭️</button>
+                        <button type="button" id="veCheckerboardBtn" onclick="toggleVeCheckerboard()" class="btn-outline"
+                            style="padding: 5px 8px; font-size: 0.82em;" title="체커보드 투명 배경 토글">🏁</button>
                         <button type="button" onclick="exportVeCurrentSingleFrame()" class="btn-outline"
-                            style="padding: 6px 10px; font-size: 0.82em; border-color: var(--success-color); color: var(--success-color);"
+                            style="padding: 5px 9px; font-size: 0.82em; border-color: var(--success-color); color: var(--success-color);"
                             title="현재 미리보기 중인 프레임 1장을 설정된 크롭/크로마키/해상도대로 PNG 출력">📸</button>
                     </div>
+                    <div id="veFrameIndexCounter"
+                        style="font-size: 0.8em; color: var(--text-muted); font-family: monospace; text-align: center; margin-top: -8px;">0 / 0</div>
 
                     <hr style="border-color: var(--border-color); margin: 5px 0;">
 
@@ -2375,12 +2886,6 @@
                         <h3>📊 요약 정보</h3>
                         <div
                             style="font-size: 0.85em; display: grid; grid-template-columns: auto 1fr; row-gap: 8px; column-gap: 15px; color: var(--text-muted);">
-                            <span>상태(파일) 이름:</span>
-                            <div style="display: flex; gap: 4px; align-items: center;">
-                                <input type="text" id="veStateNameInput" oninput="onVeStateNameInputChange(this.value)"
-                                    style="width: 100%; height: 26px; padding: 2px 6px; font-size: 0.85em; font-weight: bold; color: var(--accent-color); background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 4px;"
-                                    placeholder="상태명 (예: idle, walk)">
-                            </div>
                             <span>상태 ID (CSV):</span>
                             <div style="display: flex; gap: 4px; align-items: center;">
                                 <input type="number" id="veStateIdInput" min="1" step="1"
@@ -2405,6 +2910,149 @@
                         <button onclick="closeManualFrameVisualEditor()" class="btn-outline"
                             style="width:100%; border-color: var(--end-color); color: var(--end-color); padding:10px; margin:0; font-weight:bold;">✕
                             취소</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Segment Slice & Ping-Pong Editor Modal Overlay -->
+    <div id="segmentSliceModal" class="prompt-modal-overlay" style="z-index: 2100;">
+        <div class="prompt-modal-container"
+            style="background-color: var(--panel-bg); width: 95%; max-width: 1020px; max-height: 90%; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); box-shadow: var(--card-shadow);">
+            <div class="prompt-modal-header">
+                <h3 class="prompt-modal-title"
+                    style="display:flex; align-items:center; gap:8px; margin: 0; color: var(--info-color); font-size:1.2em; font-family: var(--font-title); font-weight: 700;">
+                    ✂️ 스프라이트 구간 떼어와 추가 &amp; 핑퐁 설정 (<span id="segModalStateName" style="color: var(--accent-color);">-</span>)</h3>
+                <button type="button" class="prompt-modal-close" onclick="closeSegmentSliceModal()">✕ 닫기</button>
+            </div>
+
+            <div style="display: flex; flex: 1; overflow: hidden; min-height: 440px;">
+                <!-- Left: Add / Edit Segment Form -->
+                <div style="flex: 1.05; border-right: 1px solid var(--border-color); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h3 id="segFormTitle" style="margin:0; font-size:0.98em; color: var(--text-color);">➕ 새 구간 떼어와 추가</h3>
+                        <button type="button" id="segCancelEditBtn" onclick="resetSegmentForm()" class="btn-outline"
+                            style="display:none; padding: 3px 8px; font-size: 0.78em; margin: 0;">수정 취소</button>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em;">가져올 소스</label>
+                            <select id="segSourceType" onchange="onSegSourceTypeChange()" style="margin:0; height:30px; font-size:0.84em;">
+                                <option value="state">다른 상태에서 가져오기</option>
+                                <option value="current">현재 상태에서 일부 복제</option>
+                                <option value="video">비디오 전체에서 직접 지정</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="segSourceStateGroup" style="margin:0;">
+                            <label style="font-size: 0.8em;">원본 상태 선택</label>
+                            <select id="segSourceStateSelect" onchange="onSegSourceStateChange()" style="margin:0; height:30px; font-size:0.84em;"></select>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em; color: var(--start-color);">시작 프레임</label>
+                            <div style="display:flex; gap:4px;">
+                                <input type="number" id="segStartFrame" min="0" value="0" style="margin:0; height:30px; font-size:0.85em;">
+                                <button type="button" onclick="setSegFrameFromVideo('start')" class="btn-outline"
+                                    style="padding: 2px 6px; font-size:0.75em; white-space:nowrap; margin:0;" title="현재 비디오 재생 위치의 프레임으로 설정">📍 현재</button>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em; color: var(--end-color);">끝 프레임</label>
+                            <div style="display:flex; gap:4px;">
+                                <input type="number" id="segEndFrame" min="0" value="10" style="margin:0; height:30px; font-size:0.85em;">
+                                <button type="button" onclick="setSegFrameFromVideo('end')" class="btn-outline"
+                                    style="padding: 2px 6px; font-size:0.75em; white-space:nowrap; margin:0;" title="현재 비디오 재생 위치의 프레임으로 설정">📍 현재</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <span style="font-size:0.75em; color:var(--text-muted);">빠른 범위:</span>
+                        <button type="button" onclick="applySegQuickRange('full')" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0;">전체</button>
+                        <button type="button" onclick="applySegQuickRange('firstHalf')" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0;">앞 절반</button>
+                        <button type="button" onclick="applySegQuickRange('secondHalf')" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0;">뒤 절반</button>
+                        <button type="button" onclick="applySegQuickRange('lastHold')" class="btn-outline" style="padding:2px 7px; font-size:0.74em; margin:0;">끝 1프레임 홀드</button>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em;">삽입 위치</label>
+                            <select id="segPosition" onchange="onSegPositionChange()" style="margin:0; height:30px; font-size:0.82em;">
+                                <option value="end">맨 뒤 (End)</option>
+                                <option value="start">맨 앞 (Start)</option>
+                                <option value="index">특정 위치 (Index)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em;">프레임 간격</label>
+                            <select id="segFrameSkip" style="margin:0; height:30px; font-size:0.82em;">
+                                <option value="1">x1 (모두)</option>
+                                <option value="2">x2 (1칸 건너뜀)</option>
+                                <option value="3">x3 (2칸 건너뜀)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label style="font-size: 0.8em;">반복 횟수</label>
+                            <input type="number" id="segRepeat" min="1" max="20" value="1" style="margin:0; height:30px; font-size:0.84em;">
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="segInsertIndexGroup" style="margin:0; display:none;">
+                        <label style="font-size: 0.8em;">삽입할 프레임 인덱스 (0 = 맨 앞)</label>
+                        <input type="number" id="segInsertIndex" min="0" value="0" style="margin:0; height:30px; font-size:0.84em;">
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label style="font-size: 0.8em;">구간 이름 (라벨, 비워두면 자동 생성)</label>
+                        <input type="text" id="segLabel" placeholder="예: idle 복귀 구간" style="margin:0; height:30px; font-size:0.84em;">
+                    </div>
+
+                    <div style="display:flex; gap:14px; flex-wrap:wrap; background: var(--panel-accent); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.82em; cursor:pointer; margin:0; color: var(--info-color);">
+                            <input type="checkbox" id="segMuteAudio" checked style="width:15px; height:15px; cursor:pointer;">
+                            🔇 이 구간 음성은 무음(공백) 처리
+                        </label>
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.82em; cursor:pointer; margin:0; color: #d6bcfa;">
+                            <input type="checkbox" id="segReverse" style="width:15px; height:15px; cursor:pointer;">
+                            ↩️ 역재생 (Reverse)
+                        </label>
+                    </div>
+
+                    <button type="button" id="segSubmitBtn" onclick="saveSegmentFromForm()" class="btn-success"
+                        style="width:100%; padding:10px; font-weight:bold; margin-top:auto;">➕ 현재 상태에 구간 추가</button>
+                </div>
+
+                <!-- Right: Ping-Pong Convenience + Active Extra Segments List -->
+                <div style="flex: 0.95; padding: 16px; background-color: var(--panel-accent); overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+                    <div style="background: var(--bg-color); border: 1px solid rgba(189, 147, 249, 0.45); border-radius: 8px; padding: 10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <div>
+                                <div style="font-weight:bold; font-size:0.92em; color:#e9d8fd;">🔁 원클릭 핑퐁 (Ping-Pong)</div>
+                                <div style="font-size:0.75em; color:var(--text-muted); margin-top:2px;">끝 프레임 도달 후 역재생으로 자동 복귀 (복귀 구간 음성 자동 🔇 무음 공백)</div>
+                            </div>
+                            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0; font-weight:bold; color:#d6bcfa; white-space:nowrap;">
+                                <input type="checkbox" id="segModalPingPongChk" onchange="toggleActiveStatePingPong(this.checked)" style="width:16px; height:16px; cursor:pointer;">
+                                활성화
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h3 style="margin:0; font-size:0.94em; color:var(--text-color);">📋 추가된 구간 목록 (<span id="segListCount">0</span>)</h3>
+                        <button type="button" onclick="clearAllExtraSegments()" class="btn-outline"
+                            style="padding:2px 8px; font-size:0.74em; border-color:var(--end-color); color:var(--end-color); margin:0;">전체 비우기</button>
+                    </div>
+
+                    <div id="segModalList" style="display:flex; flex-direction:column; gap:8px; flex:1; overflow-y:auto;">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <div id="segModalSummaryBox" style="background: rgba(0,0,0,0.28); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px 10px; font-size: 0.78em; color: var(--text-muted); font-family: monospace;">
+                        -
                     </div>
                 </div>
             </div>
@@ -2521,17 +3169,166 @@
         const loadingScreen = document.getElementById('loadingScreen');
         const loadingText = document.getElementById('loadingText');
 
-        // --- State Frames Helper ---
-        function getStateFramesList(state) {
+        // --- State Frames & Timeline Helpers (Base + Extra Segments + Ping-Pong) ---
+        function sanitizeExtraSegments(rawSegments) {
+            if (!Array.isArray(rawSegments)) return [];
+            return rawSegments
+                .filter(seg => seg && typeof seg === 'object')
+                .map((seg, idx) => {
+                    let sFrame = parseInt(seg.startFrame);
+                    let eFrame = parseInt(seg.endFrame);
+                    if (isNaN(sFrame)) sFrame = 0;
+                    if (isNaN(eFrame)) eFrame = sFrame;
+                    if (eFrame < sFrame) {
+                        const tmp = sFrame;
+                        sFrame = eFrame;
+                        eFrame = tmp;
+                    }
+                    const pos = (seg.position === 'start' || seg.position === 'index' || seg.position === 'end')
+                        ? seg.position
+                        : 'end';
+                    const parsedIdx = seg.insertIndex !== undefined && seg.insertIndex !== null && seg.insertIndex !== ''
+                        ? Math.max(0, parseInt(seg.insertIndex) || 0)
+                        : null;
+                    return {
+                        id: seg.id || `seg_${Date.now()}_${idx}`,
+                        label: (seg.label && String(seg.label).trim())
+                            ? String(seg.label).trim()
+                            : `F${sFrame}~F${eFrame}`,
+                        sourceType: (seg.sourceType === 'state' || seg.sourceType === 'current' || seg.sourceType === 'video')
+                            ? seg.sourceType
+                            : 'video',
+                        sourceStateName: seg.sourceStateName ? String(seg.sourceStateName) : '',
+                        startFrame: Math.max(0, sFrame),
+                        endFrame: Math.max(0, eFrame),
+                        frameSkip: Math.max(1, parseInt(seg.frameSkip) || 1),
+                        reverse: !!seg.reverse,
+                        repeat: Math.max(1, Math.min(20, parseInt(seg.repeat) || 1)),
+                        position: pos,
+                        insertIndex: pos === 'index' ? (parsedIdx ?? 0) : null,
+                        muteAudio: seg.muteAudio !== undefined ? !!seg.muteAudio : true
+                    };
+                });
+        }
+
+        function getStateBaseFrames(state) {
+            if (!state) return [];
             if (state.customFrames && state.customFrames.length > 0) {
                 return [...state.customFrames];
             }
             const frames = [];
-            const skip = parseInt(state.frameSkip) || 1;
+            const skip = Math.max(1, parseInt(state.frameSkip) || 1);
             for (let f = state.startFrame; f <= state.endFrame; f += skip) {
                 frames.push(f);
             }
             return frames;
+        }
+
+        function expandExtraSegmentFrames(seg) {
+            if (!seg) return [];
+            const start = Math.max(0, parseInt(seg.startFrame) || 0);
+            const end = Math.max(start, parseInt(seg.endFrame) || start);
+            const skip = Math.max(1, parseInt(seg.frameSkip) || 1);
+            const repeat = Math.max(1, Math.min(20, parseInt(seg.repeat) || 1));
+
+            const singlePass = [];
+            for (let f = start; f <= end; f += skip) {
+                singlePass.push(f);
+            }
+            if (seg.reverse) {
+                singlePass.reverse();
+            }
+
+            const result = [];
+            for (let r = 0; r < repeat; r++) {
+                for (let i = 0; i < singlePass.length; i++) {
+                    result.push(singlePass[i]);
+                }
+            }
+            return result;
+        }
+
+        function getStateFrameTimeline(state) {
+            if (!state) return [];
+            const baseFrames = getStateBaseFrames(state);
+            let timeline = baseFrames.map(f => ({
+                frame: f,
+                kind: 'base',
+                muteAudio: false,
+                segmentId: null,
+                label: '원본'
+            }));
+
+            const segments = sanitizeExtraSegments(state.extraSegments);
+            const startSegs = segments.filter(s => s.position === 'start');
+            const indexSegs = segments.filter(s => s.position === 'index');
+            const endSegs = segments.filter(s => s.position === 'end');
+
+            // 1. Prepend 'start' segments
+            const prepended = [];
+            startSegs.forEach(seg => {
+                expandExtraSegmentFrames(seg).forEach(f => {
+                    prepended.push({
+                        frame: f,
+                        kind: 'segment',
+                        muteAudio: seg.muteAudio !== false,
+                        segmentId: seg.id,
+                        label: seg.label
+                    });
+                });
+            });
+            timeline = prepended.concat(timeline);
+
+            // 2. Insert 'index' segments (relative to current timeline length)
+            indexSegs.forEach(seg => {
+                const segItems = expandExtraSegmentFrames(seg).map(f => ({
+                    frame: f,
+                    kind: 'segment',
+                    muteAudio: seg.muteAudio !== false,
+                    segmentId: seg.id,
+                    label: seg.label
+                }));
+                const idx = Math.max(0, Math.min(timeline.length, (seg.insertIndex ?? timeline.length) + prepended.length));
+                timeline.splice(idx, 0, ...segItems);
+            });
+
+            // 3. Append 'end' segments
+            endSegs.forEach(seg => {
+                expandExtraSegmentFrames(seg).forEach(f => {
+                    timeline.push({
+                        frame: f,
+                        kind: 'segment',
+                        muteAudio: seg.muteAudio !== false,
+                        segmentId: seg.id,
+                        label: seg.label
+                    });
+                });
+            });
+
+            // 4. Apply Ping-Pong (reverse return leg, always muted audio)
+            if (state.pingPong && timeline.length >= 2) {
+                // Loop states omit both peak & start to avoid double-frame stutter on loop wrap;
+                // Non-loop states omit only the peak so the motion returns cleanly to the starting pose.
+                const returnSlice = state.loop
+                    ? timeline.slice(1, -1).reverse()
+                    : timeline.slice(0, -1).reverse();
+
+                returnSlice.forEach(item => {
+                    timeline.push({
+                        frame: item.frame,
+                        kind: 'pingpong',
+                        muteAudio: true,
+                        segmentId: null,
+                        label: '핑퐁 복귀'
+                    });
+                });
+            }
+
+            return timeline;
+        }
+
+        function getStateFramesList(state) {
+            return getStateFrameTimeline(state).map(item => item.frame);
         }
 
         // --- Tabs control ---
@@ -2694,6 +3491,8 @@
                     statePrompt: state.statePrompt || `${state.action || normalizedName}, dynamic motion, focused`,
                     locked: state.locked !== undefined ? !!state.locked : true,
                     customFrames: validCustomFrames,
+                    pingPong: !!state.pingPong,
+                    extraSegments: sanitizeExtraSegments(state.extraSegments),
                     crop: sCrop,
                     frameWidth: state.frameWidth !== undefined ? parseFloat(state.frameWidth) : curFw,
                     frameHeight: state.frameHeight !== undefined ? parseFloat(state.frameHeight) : curFh
@@ -2821,6 +3620,10 @@
                     statePrompt: incState.statePrompt || refState?.statePrompt || `${incState.action || normName}, dynamic motion, focused`,
                     locked: incState.locked !== undefined ? !!incState.locked : (refState?.locked ?? true),
                     customFrames: validCustomFrames,
+                    pingPong: incState.pingPong !== undefined ? !!incState.pingPong : !!(refState?.pingPong),
+                    extraSegments: Array.isArray(incState.extraSegments)
+                        ? sanitizeExtraSegments(incState.extraSegments)
+                        : sanitizeExtraSegments(refState?.extraSegments),
                     crop: sCrop,
                     frameWidth: incState.frameWidth !== undefined ? parseFloat(incState.frameWidth) : (refState?.frameWidth ?? 128),
                     frameHeight: incState.frameHeight !== undefined ? parseFloat(incState.frameHeight) : (refState?.frameHeight ?? 128)
@@ -2928,6 +3731,8 @@
                             endFrame: hasExplicitFrameRanges ? incState.endFrame : ex.endFrame,
                             frameSkip: incState.frameSkip ?? ex.frameSkip,
                             customFrames: incState.customFrames ? [...incState.customFrames] : ex.customFrames,
+                            pingPong: incState.pingPong !== undefined ? !!incState.pingPong : !!ex.pingPong,
+                            extraSegments: Array.isArray(incState.extraSegments) ? sanitizeExtraSegments(incState.extraSegments) : sanitizeExtraSegments(ex.extraSegments),
                             crop: incState.crop ? { ...incState.crop } : ex.crop,
                             frameWidth: incState.frameWidth ?? ex.frameWidth,
                             frameHeight: incState.frameHeight ?? ex.frameHeight
@@ -2996,6 +3801,8 @@
                         statePrompt: rawState.statePrompt || existing.statePrompt || incState.statePrompt,
                         locked: rawState.locked !== undefined ? incState.locked : existing.locked,
                         customFrames,
+                        pingPong: rawState.pingPong !== undefined ? !!incState.pingPong : !!existing.pingPong,
+                        extraSegments: Array.isArray(rawState.extraSegments) ? sanitizeExtraSegments(incState.extraSegments) : sanitizeExtraSegments(existing.extraSegments),
                         crop: sCrop,
                         frameWidth: fw,
                         frameHeight: fh
@@ -3694,30 +4501,170 @@
             }
         }
 
+        let inspectorAudioPreviewUrl = null;
+
+        function computeStateAudioPlan(state) {
+            const fps = projectConfig.fps || 30;
+            const baseFrames = getStateBaseFrames(state);
+            const timeline = getStateFrameTimeline(state);
+            const baseCount = baseFrames.length;
+            const baseRangeDuration = Math.max(1, (state.endFrame - state.startFrame + 1)) / fps;
+            const secPerFrame = baseCount > 0 ? (baseRangeDuration / baseCount) : (1 / fps);
+
+            // Build contiguous blocks from timeline
+            const blocks = [];
+            let baseOrdinal = 0;
+            for (let i = 0; i < timeline.length; i++) {
+                const item = timeline[i];
+                const curBaseOrd = item.kind === 'base' ? baseOrdinal++ : -1;
+                const prev = blocks[blocks.length - 1];
+                if (
+                    prev &&
+                    prev.kind === item.kind &&
+                    prev.muteAudio === item.muteAudio &&
+                    prev.segmentId === item.segmentId
+                ) {
+                    prev.frameCount++;
+                    if (item.kind === 'base') prev.baseEndOrd = curBaseOrd;
+                } else {
+                    blocks.push({
+                        kind: item.kind,
+                        muteAudio: !!item.muteAudio,
+                        segmentId: item.segmentId,
+                        label: item.label || (item.kind === 'base' ? '원본' : item.kind === 'pingpong' ? '핑퐁 무음' : '추가 구간'),
+                        frameCount: 1,
+                        baseStartOrd: curBaseOrd,
+                        baseEndOrd: curBaseOrd
+                    });
+                }
+            }
+
+            let activeAudioSec = 0;
+            let silenceSec = 0;
+            blocks.forEach(b => {
+                b.durationSec = b.frameCount * secPerFrame;
+                if (b.muteAudio) silenceSec += b.durationSec;
+                else activeAudioSec += b.durationSec;
+            });
+
+            return {
+                fps,
+                baseCount,
+                totalFrames: timeline.length,
+                secPerFrame,
+                baseRangeDuration,
+                totalDurationSec: activeAudioSec + silenceSec,
+                activeAudioSec,
+                silenceSec,
+                blocks
+            };
+        }
+
         function updateInspectorAudioInfo() {
             const infoEl = document.getElementById('inspectorAudioRangeInfo');
+            const summaryEl = document.getElementById('inspectorAudioDurationSummary');
+            const barEl = document.getElementById('inspectorAudioTimelineBar');
             if (!infoEl) return;
+
             const activeState = projectConfig.states[activeStateIndex];
             if (!activeState) {
                 infoEl.textContent = '선택된 상태가 없습니다.';
+                if (summaryEl) summaryEl.textContent = '-';
+                if (barEl) barEl.innerHTML = '';
                 return;
             }
-            const fps = projectConfig.fps || 30;
-            const duration = ((activeState.endFrame - activeState.startFrame + 1) / fps).toFixed(2);
-            infoEl.textContent = `'${activeState.name}' 상태: 프레임 ${activeState.startFrame} ~ ${activeState.endFrame} (구간 길이: ${duration}초, ${fps} FPS)`;
+
+            const plan = computeStateAudioPlan(activeState);
+            const extraSegCount = Array.isArray(activeState.extraSegments) ? activeState.extraSegments.length : 0;
+            const flags = [];
+            if (extraSegCount > 0) flags.push(`추가 구간 ${extraSegCount}개`);
+            if (activeState.pingPong) flags.push('🔁 핑퐁 ON');
+            const flagStr = flags.length > 0 ? ` [${flags.join(', ')}]` : '';
+
+            infoEl.textContent = `'${activeState.name}' 상태: 원본 F${activeState.startFrame}~F${activeState.endFrame} / 총 ${plan.totalFrames}프레임 (${plan.fps} FPS)${flagStr}`;
+            if (summaryEl) {
+                summaryEl.textContent = `원본음 ${plan.activeAudioSec.toFixed(2)}s + 🔇무음 ${plan.silenceSec.toFixed(2)}s = 총 ${plan.totalDurationSec.toFixed(2)}s`;
+            }
+
+            if (barEl) {
+                barEl.innerHTML = '';
+                if (plan.totalFrames <= 0) {
+                    barEl.innerHTML = '<div style="width:100%; text-align:center; font-size:0.72em; color:var(--text-muted); line-height:20px;">프레임 없음</div>';
+                } else {
+                    plan.blocks.forEach(b => {
+                        const pct = (b.frameCount / plan.totalFrames) * 100;
+                        const div = document.createElement('div');
+                        const cls = !b.muteAudio
+                            ? 'block-sound'
+                            : (b.kind === 'pingpong' ? 'block-silence-pp' : 'block-silence-seg');
+                        div.className = `audio-timeline-block ${cls}`;
+                        div.style.width = `${pct}%`;
+                        const icon = !b.muteAudio ? '🔊' : (b.kind === 'pingpong' ? '↩️🔇' : '🔇');
+                        div.textContent = `${icon} ${b.label} (${b.durationSec.toFixed(2)}s)`;
+                        div.title = `${b.label}: ${b.frameCount}프레임 / ${b.durationSec.toFixed(2)}초 (${b.muteAudio ? '무음 공백' : '원본 오디오'})`;
+                        barEl.appendChild(div);
+                    });
+                }
+            }
         }
 
         function extractAudioForActiveState() {
+            extractActiveStateAudio();
+        }
+
+        async function previewActiveStateAudio() {
             const activeState = projectConfig.states[activeStateIndex];
-            if (!activeState) return;
-            // Guide user to dedicated VideoToWave or open it
-            window.open('HtmlPageSamples/VideoToWave.html', '_blank');
+            if (!activeState) {
+                showToastNotification("선택된 상태가 없습니다.");
+                return;
+            }
+            if (!loadedVideoFile) {
+                showToastNotification("먼저 비디오 파일을 선택해 주세요.");
+                return;
+            }
+            showToastNotification("합성 오디오(무음 공백 포함) 생성 중...");
+            const blob = await getAudioBlobForState(activeState);
+            if (!blob) {
+                showToastNotification("오디오가 없는 영상이거나 생성에 실패했습니다.");
+                return;
+            }
+            const player = document.getElementById('inspectorAudioPreviewPlayer');
+            if (player) {
+                if (inspectorAudioPreviewUrl) URL.revokeObjectURL(inspectorAudioPreviewUrl);
+                inspectorAudioPreviewUrl = URL.createObjectURL(blob);
+                player.src = inspectorAudioPreviewUrl;
+                player.style.display = 'block';
+                player.play().catch(() => {});
+                showToastNotification(`합성 오디오 미리듣기 준비 완료 (${activeState.name})`);
+            }
+        }
+
+        function syncPingPongAndSegmentButtons() {
+            const activeState = projectConfig.states[activeStateIndex];
+            const isPP = !!(activeState && activeState.pingPong);
+            const segCount = (activeState && Array.isArray(activeState.extraSegments)) ? activeState.extraSegments.length : 0;
+
+            const vePpBtn = document.getElementById('vePingPongBtn');
+            if (vePpBtn) {
+                vePpBtn.classList.toggle('btn-pingpong-active', isPP);
+                vePpBtn.textContent = isPP ? '🔁 핑퐁 ON' : '🔁 핑퐁';
+            }
+            const veSegBtn = document.getElementById('veExtraSegBtn');
+            if (veSegBtn) {
+                veSegBtn.classList.toggle('btn-extraseg-active', segCount > 0);
+                veSegBtn.textContent = segCount > 0 ? `✂️ 구간 +${segCount}` : '✂️ 구간 추가';
+            }
+            const segModalChk = document.getElementById('segModalPingPongChk');
+            if (segModalChk) {
+                segModalChk.checked = isPP;
+            }
         }
 
         // --- Filmstrip Renderer ---
         function renderCenterFilmstrip() {
             const track = document.getElementById('centerFrameFilmstrip');
             const labelEl = document.getElementById('filmstripStateLabel');
+            syncPingPongAndSegmentButtons();
             if (!track) return;
 
             const activeState = projectConfig.states[activeStateIndex];
@@ -3728,18 +4675,25 @@
 
             if (labelEl) labelEl.textContent = activeState.name || '-';
 
-            const framesList = getStateFramesList(activeState);
-            if (framesList.length === 0) {
+            const timeline = getStateFrameTimeline(activeState);
+            if (timeline.length === 0) {
                 track.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85em; padding: 10px;">비디오 로드 후 프레임이 표시됩니다.</div>';
                 return;
             }
 
             track.innerHTML = '';
-            framesList.forEach((frameNum, idx) => {
+            timeline.forEach((entry, idx) => {
+                const frameNum = entry.frame;
+                const kindClass = entry.kind === 'pingpong'
+                    ? 'pingpong-frame'
+                    : (entry.kind === 'segment' ? 'extra-segment-frame' : '');
                 const card = document.createElement('div');
-                card.className = `filmstrip-card ${idx === centerPreviewIndex ? 'active-frame' : ''}`;
+                card.className = `filmstrip-card ${kindClass} ${idx === centerPreviewIndex ? 'active-frame' : ''}`;
                 card.dataset.frameIndex = idx;
-                card.title = `프레임 F${frameNum} (클릭 시 이동)`;
+                const kindNote = entry.kind === 'pingpong'
+                    ? ' [핑퐁 복귀 · 🔇 무음]'
+                    : (entry.kind === 'segment' ? ` [추가 구간: ${entry.label} · ${entry.muteAudio ? '🔇 무음' : '🔊 원본음'}]` : '');
+                card.title = `#${idx + 1} 프레임 F${frameNum}${kindNote} (클릭 시 이동)`;
 
                 const thumbImg = document.createElement('img');
                 thumbImg.className = 'filmstrip-thumb';
@@ -3753,15 +4707,44 @@
                 label.className = 'frame-num';
                 label.textContent = `F${frameNum}`;
 
+                const exportBtn = document.createElement('button');
+                exportBtn.type = 'button';
+                exportBtn.className = 'filmstrip-export-btn';
+                exportBtn.textContent = '📸';
+                exportBtn.title = `프레임 F${frameNum} 1장 PNG 바로 내보내기`;
+                exportBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    const input = document.getElementById('singleExportFrameInput');
+                    if (input) input.value = frameNum;
+                    exportSingleFramePNG(frameNum);
+                };
+
+                card.appendChild(exportBtn);
                 card.appendChild(thumbImg);
                 card.appendChild(label);
+
+                if (entry.kind === 'pingpong') {
+                    const badge = document.createElement('span');
+                    badge.className = 'frame-badge badge-pingpong';
+                    badge.textContent = '↩️🔇';
+                    card.appendChild(badge);
+                } else if (entry.kind === 'segment') {
+                    const badge = document.createElement('span');
+                    badge.className = 'frame-badge badge-extra';
+                    badge.textContent = entry.muteAudio ? '+🔇' : '+🔊';
+                    card.appendChild(badge);
+                }
 
                 card.onclick = () => {
                     centerPreviewIndex = idx;
                     renderCenterPreviewFrame();
                     if (previewVideo && previewVideo.duration) {
+                        isCenterPreviewSyncingVideo = true;
                         previewVideo.currentTime = frameNum / (projectConfig.fps || 30);
+                        setTimeout(() => { isCenterPreviewSyncingVideo = false; }, 120);
                     }
+                    const input = document.getElementById('singleExportFrameInput');
+                    if (input && document.activeElement !== input) input.value = frameNum;
                     track.querySelectorAll('.filmstrip-card').forEach(c => c.classList.remove('active-frame'));
                     card.classList.add('active-frame');
                 };
@@ -3829,6 +4812,7 @@
                 if (activeCard) {
                     track.querySelectorAll('.filmstrip-card').forEach(c => c.classList.remove('active-frame'));
                     activeCard.classList.add('active-frame');
+                    activeCard.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
                 }
             }
         }
@@ -3844,10 +4828,13 @@
             }
         }
 
-        // --- Check if all frames for a state are already cached ---
+        // --- Check if all frames for a state (including extraSegments) are already cached ---
         function hasAllVeFramesForState(state) {
             if (!state) return false;
-            for (let f = state.startFrame; f <= state.endFrame; f++) {
+            const uniqueFrames = new Set();
+            for (let f = state.startFrame; f <= state.endFrame; f++) uniqueFrames.add(f);
+            getStateFramesList(state).forEach(f => uniqueFrames.add(f));
+            for (const f of uniqueFrames) {
                 if (!veExtractedThumbnails[f]) return false;
             }
             return true;
@@ -3868,13 +4855,22 @@
 
             const tempCanvas = document.getElementById('processingCanvas');
             const ctx = tempCanvas.getContext('2d');
-            const { sx, sy, sw, sh } = getCropRect();
+            const { sx, sy, sw, sh } = getCropRect(state);
             tempCanvas.width = sw;
             tempCanvas.height = sh;
 
             const capturedStateIndex = activeStateIndex;
-
+            const uniqueFrames = [];
+            const seen = new Set();
+            getStateFramesList(state).forEach(f => {
+                if (!seen.has(f)) { seen.add(f); uniqueFrames.push(f); }
+            });
             for (let f = state.startFrame; f <= state.endFrame; f++) {
+                if (!seen.has(f)) { seen.add(f); uniqueFrames.push(f); }
+            }
+
+            for (let idx = 0; idx < uniqueFrames.length; idx++) {
+                const f = uniqueFrames[idx];
                 if (bgExtractionAbortFlag) return; // aborted by new call
                 if (veExtractedThumbnails[f]) continue; // already cached
 
@@ -3888,7 +4884,7 @@
                 veExtractedThumbnails[f] = tempCanvas.toDataURL('image/png');
 
                 // If still the same state, refresh filmstrip progressively
-                if (activeStateIndex === capturedStateIndex && f % 5 === 0) {
+                if (activeStateIndex === capturedStateIndex && idx % 5 === 0) {
                     renderCenterFilmstrip();
                 }
             }
@@ -3900,7 +4896,9 @@
             }
         }
 
-        function renderCenterPreviewFrame() {
+        let isCenterPreviewSyncingVideo = false;
+
+        function renderCenterPreviewFrame(forceLiveFromVideo = false) {
             const canvas = document.getElementById('centerPreviewCanvas');
             if (!canvas) return;
             const ctx = canvas.getContext('2d');
@@ -3928,9 +4926,13 @@
 
             if (counterEl) counterEl.textContent = `프레임: ${centerPreviewIndex + 1} / ${framesList.length} (F${targetFrame})`;
             if (timeEl) timeEl.textContent = `${(targetFrame / (projectConfig.fps || 30)).toFixed(2)}s`;
+            const quickExportLabel = document.getElementById('centerPreviewQuickExportLabel');
+            if (quickExportLabel) quickExportLabel.textContent = `F${targetFrame}`;
+            const singleInput = document.getElementById('singleExportFrameInput');
+            if (singleInput && document.activeElement !== singleInput) singleInput.value = targetFrame;
 
-            // If we have cached thumbnail from veExtractedThumbnails
-            if (veExtractedThumbnails && veExtractedThumbnails[targetFrame]) {
+            // If we have cached thumbnail from veExtractedThumbnails (skip cache when live-dragging filter/crop)
+            if (!forceLiveFromVideo && veExtractedThumbnails && veExtractedThumbnails[targetFrame]) {
                 const img = new Image();
                 img.onload = () => {
                     canvas.width = img.naturalWidth || 256;
@@ -3943,11 +4945,11 @@
                 return;
             }
 
-            // Fallback: draw directly from previewVideo or hiddenVideo
+            // Fallback / live filter drag: draw directly from previewVideo or hiddenVideo
             const sourceVideo = (previewVideo && previewVideo.readyState >= 2) ? previewVideo : hiddenVideo;
             if (videoBlobUrl && sourceVideo && sourceVideo.readyState >= 2) {
                 if (noFramesMsg) noFramesMsg.style.display = 'none';
-                const { sx, sy, sw, sh } = getCropRect();
+                const { sx, sy, sw, sh } = getCropRect(activeState);
                 if (canvas.width !== sw || canvas.height !== sh) {
                     canvas.width = sw;
                     canvas.height = sh;
@@ -3959,6 +4961,125 @@
                 }
             } else {
                 if (noFramesMsg) noFramesMsg.style.display = 'block';
+            }
+        }
+
+        // --- Unified Sync Hub 1: Sync Center Preview & Filmstrip to Actual Video Frame ---
+        function syncPreviewToVideoFrame(frameNum, preferLiveCanvas = false) {
+            if (typeof frameNum !== 'number' || isNaN(frameNum)) return;
+            const safeFrame = Math.max(0, Math.round(frameNum));
+            const fps = projectConfig.fps || 30;
+            const activeState = projectConfig.states[activeStateIndex];
+
+            const singleInput = document.getElementById('singleExportFrameInput');
+            if (singleInput && document.activeElement !== singleInput) singleInput.value = safeFrame;
+            const quickExportLabel = document.getElementById('centerPreviewQuickExportLabel');
+            if (quickExportLabel) quickExportLabel.textContent = `F${safeFrame}`;
+
+            if (activeState) {
+                const framesList = getStateFramesList(activeState);
+                const foundIdx = framesList.indexOf(safeFrame);
+                if (foundIdx >= 0) {
+                    centerPreviewIndex = foundIdx;
+                    renderCenterPreviewFrame(preferLiveCanvas);
+
+                    const track = document.getElementById('centerFrameFilmstrip');
+                    if (track) {
+                        const activeCard = track.querySelector(`[data-frame-index="${foundIdx}"]`);
+                        if (activeCard) {
+                            track.querySelectorAll('.filmstrip-card').forEach(c => c.classList.remove('active-frame'));
+                            activeCard.classList.add('active-frame');
+                            activeCard.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
+                        }
+                    }
+                    return;
+                }
+            }
+
+            // Frame is outside active state's framesList (e.g. scrubbing timeline or expanding handle):
+            // Still render the live video frame with current crop + chroma key onto center preview!
+            const canvas = document.getElementById('centerPreviewCanvas');
+            const noFramesMsg = document.getElementById('centerPreviewNoFrames');
+            const counterEl = document.getElementById('centerPreviewFrameCounter');
+            const timeEl = document.getElementById('centerPreviewTimeCounter');
+
+            if (counterEl) counterEl.textContent = `타임라인: F${safeFrame}`;
+            if (timeEl) timeEl.textContent = `${(safeFrame / fps).toFixed(2)}s`;
+
+            if (canvas && videoBlobUrl && previewVideo && previewVideo.readyState >= 2) {
+                const ctx = canvas.getContext('2d');
+                const { sx, sy, sw, sh } = getCropRect(activeState);
+                if (canvas.width !== sw || canvas.height !== sh) {
+                    canvas.width = sw;
+                    canvas.height = sh;
+                }
+                ctx.clearRect(0, 0, sw, sh);
+                ctx.drawImage(previewVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+                if (projectConfig.chromaKey.enabled) {
+                    applyChromaKeyFilter(ctx, sw, sh);
+                }
+                if (noFramesMsg) noFramesMsg.style.display = 'none';
+            }
+        }
+
+        let hasGeneratedSpriteSheetPreview = false;
+
+        function markSpriteSheetPreviewOutdated() {
+            if (!hasGeneratedSpriteSheetPreview) return;
+            const badge = document.getElementById('spritesheetOutdatedBadge');
+            if (badge) badge.style.display = 'inline-flex';
+        }
+
+        function clearSpriteSheetPreviewOutdated() {
+            const badge = document.getElementById('spritesheetOutdatedBadge');
+            if (badge) badge.style.display = 'none';
+        }
+
+        // --- Unified Sync Hub 2: Active State Frame Range / Skip Changed ---
+        function onActiveStateRangeChanged(options = {}) {
+            const { seekFrame = null, reconcileCustomFrames = true } = options;
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) return;
+
+            if (reconcileCustomFrames && Array.isArray(activeState.customFrames) && activeState.customFrames.length > 0) {
+                const filtered = activeState.customFrames.filter(f => f >= activeState.startFrame && f <= activeState.endFrame);
+                activeState.customFrames = filtered.length > 0 ? filtered : null;
+            }
+
+            updateTimelineHandles();
+            updateJsonPreview();
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
+            updateCenterPreview();
+            markSpriteSheetPreviewOutdated();
+
+            if (seekFrame !== null && previewVideo && previewVideo.duration) {
+                previewVideo.currentTime = seekFrame / (projectConfig.fps || 30);
+                syncPreviewToVideoFrame(seekFrame, true);
+            }
+
+            if (videoBlobUrl) {
+                extractActiveStateFramesInBackground();
+            }
+            extractStateFrames(activeStateIndex).then(() => renderStates());
+        }
+
+        // --- Unified Sync Hub 3: Visual Filter (Chroma Key) or Crop Changed ---
+        function onVisualFilterOrCropChanged(isCommit = false) {
+            renderPreviewFrame();
+            renderCenterPreviewFrame(true);
+
+            if (isCommit) {
+                invalidateFrameCache();
+                triggerBatchExtract();
+                if (videoBlobUrl) {
+                    extractActiveStateFramesInBackground();
+                }
+                if (typeof updateSpriteTextureOptSummary === 'function') {
+                    updateSpriteTextureOptSummary();
+                }
+                markSpriteSheetPreviewOutdated();
             }
         }
 
@@ -4062,39 +5183,40 @@
                 projectConfig.fps = parseInt(e.target.value) || 30;
                 recalculateTotalFrames();
                 updateTimelineRuler();
+                updateTimelineHandles();
                 updateJsonPreview();
                 renderStates();
+                updateCenterPreview();
+                if (typeof updateSpriteTextureOptSummary === 'function') {
+                    updateSpriteTextureOptSummary();
+                }
             });
 
             document.getElementById('chromaKeyEnabled').addEventListener('change', (e) => {
                 projectConfig.chromaKey.enabled = e.target.checked;
+                syncAllOptionLockStates();
                 updateJsonPreview();
-                invalidateFrameCache();
-                triggerBatchExtract();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(true);
             });
 
             document.getElementById('chromaColor').addEventListener('input', (e) => {
                 projectConfig.chromaKey.color = e.target.value;
                 document.getElementById('promptChromaColor').value = e.target.value;
                 updateJsonPreview();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(false);
             });
             document.getElementById('chromaColor').addEventListener('change', () => {
-                invalidateFrameCache();
-                triggerBatchExtract();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(true);
             });
 
             setupTripleControl('chromaTolerance', () => projectConfig.chromaKey, 'tolerance', 1, 1, 200, false,
                 () => {
                     document.getElementById('promptTolerance').value = projectConfig.chromaKey.tolerance;
                     updateJsonPreview();
-                    renderPreviewFrame();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4102,11 +5224,10 @@
                 () => {
                     document.getElementById('promptSoftEdge').value = projectConfig.chromaKey.softEdge;
                     updateJsonPreview();
-                    renderPreviewFrame();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4118,10 +5239,10 @@
                     updateVideoCropOverlay();
                     syncAutoFrameDimensions();
                     updateJsonPreview();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4133,10 +5254,10 @@
                     updateVideoCropOverlay();
                     syncAutoFrameDimensions();
                     updateJsonPreview();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4147,10 +5268,10 @@
                     syncUIInputs();
                     updateVideoCropOverlay();
                     updateJsonPreview();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4161,10 +5282,10 @@
                     syncUIInputs();
                     updateVideoCropOverlay();
                     updateJsonPreview();
+                    onVisualFilterOrCropChanged(false);
                 },
                 () => {
-                    invalidateFrameCache();
-                    triggerBatchExtract();
+                    onVisualFilterOrCropChanged(true);
                 }
             );
 
@@ -4191,13 +5312,7 @@
                 activeState.startFrame = val;
                 e.target.value = val;
 
-                updateTimelineHandles();
-                updateJsonPreview();
-                extractStateFrames(activeStateIndex).then(() => renderStates());
-
-                if (previewVideo.duration) {
-                    previewVideo.currentTime = val / projectConfig.fps;
-                }
+                onActiveStateRangeChanged({ seekFrame: val });
             });
 
             document.getElementById('stateEndFrameInput').addEventListener('change', (e) => {
@@ -4211,13 +5326,7 @@
                 activeState.endFrame = val;
                 e.target.value = val;
 
-                updateTimelineHandles();
-                updateJsonPreview();
-                extractStateFrames(activeStateIndex).then(() => renderStates());
-
-                if (previewVideo.duration) {
-                    previewVideo.currentTime = val / projectConfig.fps;
-                }
+                onActiveStateRangeChanged({ seekFrame: val });
             });
 
             document.getElementById('stateFrameSkipInput').addEventListener('change', (e) => {
@@ -4230,9 +5339,8 @@
                 activeState.frameSkip = val;
                 e.target.value = val;
 
-                updateJsonPreview();
                 invalidateFrameCacheForIndex(activeStateIndex);
-                extractStateFrames(activeStateIndex).then(() => renderStates());
+                onActiveStateRangeChanged({ reconcileCustomFrames: false });
             });
 
             // Pipette
@@ -4298,11 +5406,10 @@
                 projectConfig.chromaKey.color = e.target.value;
                 document.getElementById('chromaColor').value = e.target.value;
                 updateJsonPreview();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(false);
             });
             document.getElementById('promptChromaColor').addEventListener('change', () => {
-                invalidateFrameCache();
-                triggerBatchExtract();
+                onVisualFilterOrCropChanged(true);
             });
 
             document.getElementById('promptTolerance').addEventListener('input', (e) => {
@@ -4311,11 +5418,10 @@
                 document.getElementById('chromaTolerance').value = val;
                 document.getElementById('chromaToleranceNumber').value = val;
                 updateJsonPreview();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(false);
             });
             document.getElementById('promptTolerance').addEventListener('change', () => {
-                invalidateFrameCache();
-                triggerBatchExtract();
+                onVisualFilterOrCropChanged(true);
             });
 
             document.getElementById('promptSoftEdge').addEventListener('input', (e) => {
@@ -4324,11 +5430,10 @@
                 document.getElementById('chromaSoftEdge').value = val;
                 document.getElementById('chromaSoftEdgeNumber').value = val;
                 updateJsonPreview();
-                renderPreviewFrame();
+                onVisualFilterOrCropChanged(false);
             });
             document.getElementById('promptSoftEdge').addEventListener('change', () => {
-                invalidateFrameCache();
-                triggerBatchExtract();
+                onVisualFilterOrCropChanged(true);
             });
 
             document.getElementById('promptCclNoise').addEventListener('input', (e) => {
@@ -4393,6 +5498,7 @@
                 triggerBatchExtract();
                 updateVideoCropOverlay();
                 syncAutoFrameDimensions();
+                syncAllOptionLockStates();
                 renderPreviewFrame();
 
                 // Auto-extract active state frames for filmstrip/preview
@@ -4865,8 +5971,7 @@
             updateVideoCropOverlay();
             syncAutoFrameDimensions();
             updateJsonPreview();
-            invalidateFrameCache();
-            triggerBatchExtract();
+            onVisualFilterOrCropChanged(true);
         }
 
         // --- Crop Ratio Preset ---
@@ -4909,8 +6014,7 @@
             updateVideoCropOverlay();
             syncAutoFrameDimensions();
             updateJsonPreview();
-            invalidateFrameCache();
-            triggerBatchExtract();
+            onVisualFilterOrCropChanged(true);
         }
 
         // --- Automatic Minimum Bounding Box (AABB) Crop based on Chroma Transparency ---
@@ -5060,8 +6164,7 @@
                 updateVideoCropOverlay();
                 syncAutoFrameDimensions();
                 updateJsonPreview();
-                invalidateFrameCache();
-                triggerBatchExtract();
+                onVisualFilterOrCropChanged(true);
 
                 showToastNotification(`[자동 최소영역 크롭 완료] W:${Math.round(finalW)}px, H:${Math.round(finalH)}px (${Math.round(projectConfig.crop.width * 100)}% x ${Math.round(projectConfig.crop.height * 100)}%)`);
             } catch (err) {
@@ -5079,54 +6182,186 @@
 
         function toggleAutoFrameAspectMatch(checkbox) {
             isAutoFrameAspectMatch = checkbox.checked;
-            updateFrameDimensionInputsState();
+            const axisSel = document.getElementById('baseFrameAxisSelect');
             if (isAutoFrameAspectMatch) {
+                if (baseFrameResolution === 'custom') baseFrameResolution = 128;
+                if (baseFrameAxis === 'custom') {
+                    baseFrameAxis = 'height';
+                    if (axisSel) axisSel.value = 'height';
+                }
+                updateFrameDimensionInputsState();
+                updatePresetButtonsUI();
                 syncAutoFrameDimensions(true);
                 showToastNotification("프레임 크기 비율 자동 모드가 활성화되었습니다. (크롭 비율에 맞게 실시간 자동 계산)");
             } else {
+                const applyChk = document.getElementById('applyBaseResOnGenerate');
+                if (!(applyChk && applyChk.checked)) {
+                    baseFrameResolution = 'custom';
+                    baseFrameAxis = 'custom';
+                    if (axisSel) axisSel.value = 'custom';
+                }
+                updateFrameDimensionInputsState();
+                updatePresetButtonsUI();
                 showToastNotification("프레임 크기 수동 수정 모드로 전환되었습니다.");
             }
         }
 
         function updateFrameDimensionInputsState() {
-            const wInput = document.getElementById('frameWidth');
-            const hInput = document.getElementById('frameHeight');
-            const chk = document.getElementById('autoFrameAspectMatch');
-            const isAuto = chk ? chk.checked : isAutoFrameAspectMatch;
+            syncAllOptionLockStates();
+        }
 
-            if (wInput && hInput) {
-                if (isAuto) {
-                    wInput.readOnly = true;
-                    hInput.readOnly = true;
-                    wInput.style.backgroundColor = 'var(--panel-accent)';
-                    hInput.style.backgroundColor = 'var(--panel-accent)';
-                    wInput.style.cursor = 'not-allowed';
-                    hInput.style.cursor = 'not-allowed';
-                    wInput.style.opacity = '0.85';
-                    hInput.style.opacity = '0.85';
-                    wInput.title = '비율 자동 활성화 중 (크롭 비율에 맞춰 자동 계산됩니다)';
-                    hInput.title = '비율 자동 활성화 중 (크롭 비율에 맞춰 자동 계산됩니다)';
-                } else {
-                    wInput.readOnly = false;
-                    hInput.readOnly = false;
-                    wInput.style.backgroundColor = 'var(--input-bg)';
-                    hInput.style.backgroundColor = 'var(--input-bg)';
-                    wInput.style.cursor = 'text';
-                    hInput.style.cursor = 'text';
-                    wInput.style.opacity = '1';
-                    hInput.style.opacity = '1';
-                    wInput.title = 'Width (가로 크기 직접 입력)';
-                    hInput.title = 'Height (세로 크기 직접 입력)';
+        function setOptionLockState(el, isLocked, reason, labelEl = null) {
+            if (!el) return;
+            if (isLocked) {
+                if (!el.dataset.origTitle && el.title) {
+                    el.dataset.origTitle = el.title;
+                }
+                el.classList.add('option-locked');
+                el.setAttribute('data-lock-reason', reason);
+                el.setAttribute('aria-disabled', 'true');
+                el.title = ''; // Use instant custom tooltip instead of delayed native title
+                if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio') {
+                    el.readOnly = true;
+                }
+                if (labelEl) {
+                    labelEl.classList.add('option-locked-label');
+                    labelEl.setAttribute('data-lock-reason', reason);
+                }
+            } else {
+                el.classList.remove('option-locked');
+                el.removeAttribute('data-lock-reason');
+                el.removeAttribute('aria-disabled');
+                if (el.dataset.origTitle !== undefined) {
+                    el.title = el.dataset.origTitle;
+                }
+                if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio') {
+                    el.readOnly = false;
+                }
+                if (labelEl) {
+                    labelEl.classList.remove('option-locked-label');
+                    labelEl.removeAttribute('data-lock-reason');
                 }
             }
         }
 
+        function syncAllOptionLockStates() {
+            const wInput = document.getElementById('frameWidth');
+            const hInput = document.getElementById('frameHeight');
+            const dimsLabel = document.getElementById('frameDimsLabel');
+            const autoAspectChk = document.getElementById('autoFrameAspectMatch');
+            const applyBaseChk = document.getElementById('applyBaseResOnGenerate');
+            const axisSel = document.getElementById('baseFrameAxisSelect');
+            const colsInput = document.getElementById('spriteCols');
+            const colsLabel = document.getElementById('spriteColsLabel');
+            const sqChk = document.getElementById('autoFitSquare1to1');
+            const sqLabel = document.getElementById('autoFitSquare1to1Label');
+            const po2Chk = document.getElementById('autoFitPo2');
+
+            const isAutoAspect = autoAspectChk ? autoAspectChk.checked : isAutoFrameAspectMatch;
+            const isApplyBase = applyBaseChk ? applyBaseChk.checked : false;
+            const isSq = sqChk ? sqChk.checked : false;
+            const isPo2 = po2Chk ? po2Chk.checked : false;
+            const hasVideo = Boolean(videoBlobUrl);
+            const activeState = (projectConfig && Array.isArray(projectConfig.states)) ? projectConfig.states[activeStateIndex] : null;
+            const hasState = Boolean(activeState);
+
+            const axisLabels = {
+                height: '세로(H) 기준',
+                width: '가로(W) 기준',
+                auto: '자동(긴 축)',
+                square: '1:1 정사각 고정',
+                native: '원본 크롭(1:1픽셀)'
+            };
+
+            // 1. 프레임 W x H 잠금 상태
+            let dimsLockReason = '';
+            if (isAutoAspect) {
+                if (baseFrameResolution === 'native' || baseFrameAxis === 'native') {
+                    dimsLockReason = '[비율 자동] + [원본 크롭(1:1픽셀)]이 활성화되어 비디오 크롭 픽셀 크기로 자동 고정됩니다. 직접 입력하려면 [비율 자동] 체크를 해제하세요.';
+                } else {
+                    dimsLockReason = `[비율 자동] 옵션이 켜져 있어 기본해상도(${baseFrameResolution}p · ${axisLabels[baseFrameAxis] || baseFrameAxis}) 기준으로 자동 계산됩니다. 직접 수정하려면 [비율 자동]을 해제하세요.`;
+                }
+            } else if (isApplyBase) {
+                dimsLockReason = '[생성 시 기본해상도에 맞게 변경] 옵션이 켜져 있어 출력 시 기본해상도로 덮어씌워집니다. 개별 W×H 값을 사용하려면 해당 옵션을 해제하세요.';
+            }
+            const lockDims = Boolean(dimsLockReason);
+            setOptionLockState(wInput, lockDims, dimsLockReason, dimsLabel);
+            setOptionLockState(hInput, lockDims, dimsLockReason);
+
+            // 2. 열(Cols) 잠금 상태
+            let colsLockReason = '';
+            if (isPo2 && isSq) {
+                colsLockReason = '[1:1 정사각 최적화]와 [2^n(Po2)] 옵션이 모두 켜져 있어 열(Cols) 수가 자동 계산됩니다. 직접 입력하려면 두 옵션을 해제하세요.';
+            } else if (isPo2) {
+                colsLockReason = '[2^n(Po2)] 옵션이 켜져 있어 2의 거듭제곱(256·512·1024...) 텍스처에 맞춰 열(Cols) 수가 자동 계산됩니다. 직접 수정하려면 [2^n(Po2)]를 해제하세요.';
+            } else if (isSq) {
+                colsLockReason = '[1:1 정사각 최적화] 옵션이 켜져 있어 정사각형 배치에 맞춰 열(Cols) 수가 자동 계산됩니다. 직접 수정하려면 [1:1 정사각 최적화]를 해제하세요.';
+            }
+            setOptionLockState(colsInput, Boolean(colsLockReason), colsLockReason, colsLabel);
+
+            // 3. 1:1 정사각 최적화 (Po2 켜짐 시 항상 강제)
+            const sqLockReason = isPo2
+                ? '[2^n(Po2)] 옵션이 활성화되어 항상 2의 거듭제곱 1:1 정사각 텍스처로 정렬됩니다. 개별 제어하려면 [2^n(Po2)]를 먼저 해제하세요.'
+                : '';
+            setOptionLockState(sqChk, Boolean(sqLockReason), sqLockReason, sqLabel);
+
+            // 4. 기준 축 드롭다운 잠금 상태 (단, 현재 기준이 native 또는 custom인 경우 사용자가 전환할 수 있도록 열어둠)
+            let axisLockReason = '';
+            if (baseFrameResolution === 'native' && baseFrameAxis !== 'native') {
+                axisLockReason = '기본해상도가 [원본]으로 선택되어 크롭 픽셀 크기(1:1)가 그대로 적용됩니다. 축 기준을 바꾸려면 64p~512p 또는 사용자 프리셋을 선택하세요.';
+            } else if (!isAutoAspect && !isApplyBase && baseFrameAxis !== 'custom') {
+                axisLockReason = '[비율 자동] 및 [생성 시 기본해상도에 맞게 변경]이 모두 해제된 수동 입력 모드입니다. 기준 축을 사용하려면 [비율 자동]을 켜거나 프리셋을 선택하세요.';
+            }
+            setOptionLockState(axisSel, Boolean(axisLockReason), axisLockReason);
+
+            // 5. px 프리셋 버튼 (64p~512p) - 기준이 원본 크롭(native)일 때만 잠금 (원본/사용자는 항상 선택 가능)
+            document.querySelectorAll('.preset-res-btn').forEach(btn => {
+                const rawAttr = btn.getAttribute('data-res');
+                if (rawAttr !== 'native' && rawAttr !== 'custom') {
+                    const lockPreset = (baseFrameAxis === 'native');
+                    const presetReason = lockPreset
+                        ? '기준이 [원본 크롭(1:1픽셀)]으로 설정되어 px 프리셋이 적용되지 않습니다. 픽셀 해상도를 지정하려면 기준을 세로(H)/가로(W)/자동/1:1 정사각으로 변경하세요.'
+                        : '';
+                    setOptionLockState(btn, lockPreset, presetReason);
+                }
+            });
+
+            // 6. 크로마키 하위 컨트롤 (크로마키 활성화 해제 시)
+            const chromaEnabled = Boolean(document.getElementById('chromaKeyEnabled')?.checked);
+            const chromaLockReason = chromaEnabled
+                ? ''
+                : '[크로마키 활성화] 체크박스가 꺼져 있어 변경할 수 없습니다. 배경 투명화를 사용하려면 [크로마키 활성화]를 먼저 켜세요.';
+            ['pipetteBtn', 'chromaColor', 'chromaTolerance', 'chromaToleranceNumber', 'chromaToleranceCombo', 'chromaSoftEdge', 'chromaSoftEdgeNumber', 'chromaSoftEdgeCombo'].forEach(id => {
+                setOptionLockState(document.getElementById(id), !chromaEnabled, chromaLockReason);
+            });
+
+            // 7. 비디오/상태 의존 미리보기 및 내보내기 버튼
+            const noVideoReason = '비디오 소스가 로드되지 않아 사용할 수 없습니다. 상단 [비디오 소스 로드]에서 영상 파일을 먼저 불러오세요.';
+            const noStateReason = '선택된 애니메이션 상태가 없습니다. 스토리보드에서 [+ 새 상태 추가]로 상태를 먼저 생성하세요.';
+
+            setOptionLockState(document.getElementById('sourceQuickExportBtn'), !hasVideo, noVideoReason);
+            setOptionLockState(document.getElementById('centerPreviewQuickExportBtn'), !hasVideo, noVideoReason);
+            setOptionLockState(document.getElementById('btnExportSingleFrameRight'), !hasVideo, noVideoReason);
+            setOptionLockState(document.getElementById('btnGenerateSpriteSheet'), !hasVideo || !hasState, !hasVideo ? noVideoReason : noStateReason);
+            setOptionLockState(document.getElementById('btnDownloadSpriteSheet'), !hasVideo || !hasState, !hasVideo ? noVideoReason : noStateReason);
+            setOptionLockState(document.getElementById('btnDownloadAllZip'), !hasVideo || !hasState, !hasVideo ? noVideoReason : noStateReason);
+            setOptionLockState(document.getElementById('btnExtractAudioRight'), !hasVideo || !hasState, !hasVideo ? noVideoReason : noStateReason);
+            setOptionLockState(document.getElementById('recommendPo2Btn'), !hasState, noStateReason);
+            setOptionLockState(document.getElementById('timelineStateRenameBtn'), !hasState, noStateReason);
+        }
+
         function updatePresetButtonsUI() {
             const buttons = document.querySelectorAll('.preset-res-btn');
+            const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
+            const isCustomMode = (baseFrameResolution === 'custom' || baseFrameAxis === 'custom')
+                || (!isAutoFrameAspectMatch && !(applyOnGenChk && applyOnGenChk.checked));
             buttons.forEach(btn => {
                 const rawAttr = btn.getAttribute('data-res');
-                const resVal = rawAttr === 'native' ? 'native' : parseInt(rawAttr);
-                if (resVal === baseFrameResolution && isAutoFrameAspectMatch) {
+                const resVal = (rawAttr === 'native' || rawAttr === 'custom') ? rawAttr : parseInt(rawAttr);
+                const isActive = isCustomMode
+                    ? (resVal === 'custom')
+                    : (resVal === baseFrameResolution && isAutoFrameAspectMatch);
+                if (isActive) {
                     btn.style.backgroundColor = 'var(--accent-color)';
                     btn.style.color = '#ffffff';
                     btn.style.fontWeight = 'bold';
@@ -5180,7 +6415,8 @@
             }
 
             const applyOnGenChk = document.getElementById('applyBaseResOnGenerate');
-            const applyBaseRes = forceBaseRes || (applyOnGenChk && applyOnGenChk.checked) || isAutoFrameAspectMatch;
+            const isCustomRes = (baseFrameResolution === 'custom' || baseFrameAxis === 'custom');
+            const applyBaseRes = !isCustomRes && (forceBaseRes || (applyOnGenChk && applyOnGenChk.checked) || isAutoFrameAspectMatch);
 
             if (applyBaseRes) {
                 const { sw, sh } = getEffectiveStateCropSize(targetState);
@@ -5233,10 +6469,33 @@
 
         function setBaseFrameAxis(axis) {
             baseFrameAxis = axis;
+            const axisSel = document.getElementById('baseFrameAxisSelect');
+            if (axisSel) axisSel.value = axis;
+
+            if (axis === 'custom') {
+                baseFrameResolution = 'custom';
+                isAutoFrameAspectMatch = false;
+                const autoChk = document.getElementById('autoFrameAspectMatch');
+                if (autoChk) autoChk.checked = false;
+                const applyChk = document.getElementById('applyBaseResOnGenerate');
+                if (applyChk) applyChk.checked = false;
+                updateFrameDimensionInputsState();
+                updatePresetButtonsUI();
+                if (typeof updateSpriteTextureOptSummary === 'function') updateSpriteTextureOptSummary();
+                const wInput = document.getElementById('frameWidth');
+                if (wInput) wInput.focus();
+                showToastNotification('사용자(직접 입력) 해상도 모드로 전환되었습니다. 프레임 W × H를 자유롭게 입력하세요.');
+                return;
+            }
+
+            if (baseFrameResolution === 'custom') {
+                baseFrameResolution = 128;
+            }
             isAutoFrameAspectMatch = true;
             const chk = document.getElementById('autoFrameAspectMatch');
             if (chk) chk.checked = true;
             updateFrameDimensionInputsState();
+            updatePresetButtonsUI();
             syncAutoFrameDimensions(true);
             const axisLabels = {
                 height: '세로(H) 기준',
@@ -5250,11 +6509,28 @@
 
         function setBaseFrameResolution(baseRes) {
             baseFrameResolution = baseRes;
-            if (baseRes === 'native') {
-                const axisSel = document.getElementById('baseFrameAxisSelect');
-                if (axisSel && baseFrameAxis === 'square') {
-                    // keep square or switch to native
-                }
+            const axisSel = document.getElementById('baseFrameAxisSelect');
+
+            if (baseRes === 'custom') {
+                baseFrameAxis = 'custom';
+                if (axisSel) axisSel.value = 'custom';
+                isAutoFrameAspectMatch = false;
+                const autoChk = document.getElementById('autoFrameAspectMatch');
+                if (autoChk) autoChk.checked = false;
+                const applyChk = document.getElementById('applyBaseResOnGenerate');
+                if (applyChk) applyChk.checked = false;
+                updateFrameDimensionInputsState();
+                updatePresetButtonsUI();
+                if (typeof updateSpriteTextureOptSummary === 'function') updateSpriteTextureOptSummary();
+                const wInput = document.getElementById('frameWidth');
+                if (wInput) wInput.focus();
+                showToastNotification('사용자(직접 입력) 해상도 모드로 전환되었습니다. 프레임 W × H를 자유롭게 입력하세요.');
+                return;
+            }
+
+            if (baseFrameAxis === 'custom') {
+                baseFrameAxis = (baseRes === 'native') ? 'native' : 'height';
+                if (axisSel) axisSel.value = baseFrameAxis;
             }
             isAutoFrameAspectMatch = true;
             const chk = document.getElementById('autoFrameAspectMatch');
@@ -5267,9 +6543,20 @@
         }
 
         function onApplyBaseResOnGenerateChange(checkbox) {
+            const axisSel = document.getElementById('baseFrameAxisSelect');
             if (checkbox && checkbox.checked) {
+                if (baseFrameResolution === 'custom') baseFrameResolution = 128;
+                if (baseFrameAxis === 'custom') {
+                    baseFrameAxis = 'height';
+                    if (axisSel) axisSel.value = 'height';
+                }
                 syncAutoFrameDimensions(true);
             } else {
+                if (!isAutoFrameAspectMatch) {
+                    baseFrameResolution = 'custom';
+                    baseFrameAxis = 'custom';
+                    if (axisSel) axisSel.value = 'custom';
+                }
                 const curState = projectConfig.states[activeStateIndex];
                 const wInput = document.getElementById('frameWidth');
                 const hInput = document.getElementById('frameHeight');
@@ -5284,6 +6571,8 @@
             const statusMsg = (checkbox && checkbox.checked)
                 ? '스프라이트 생성 시 선택된 기본해상도로 자동 변환합니다.'
                 : '스프라이트 생성 시 상태별 개별 프레임 크기를 사용합니다.';
+            updatePresetButtonsUI();
+            syncAllOptionLockStates();
             showToastNotification(statusMsg);
         }
 
@@ -5737,10 +7026,9 @@
                 projectConfig.chromaKey.enabled = true;
             }
 
-            invalidateFrameCache();
-            triggerBatchExtract();
+            syncAllOptionLockStates();
             updateJsonPreview();
-            renderPreviewFrame();
+            onVisualFilterOrCropChanged(true);
             showToastNotification(`크로마키 색상이 [${formatted}]로 적용되었습니다.`);
         }
 
@@ -5938,7 +7226,7 @@
                 });
 
                 card.onclick = (e) => {
-                    if (e.target.closest('.state-card-delete') || e.target.closest('.state-card-order-btn')) return;
+                    if (e.target.closest('.state-card-delete') || e.target.closest('.state-card-order-btn') || e.target.closest('.state-card-rename-btn') || e.target.closest('.state-inline-rename-input')) return;
 
                     if (isSwapMode) {
                         handleSwapSelection(index);
@@ -5963,14 +7251,19 @@
                 const framesList = getStateFramesList(state);
                 const actualCount = framesList.length;
                 const isCustom = state.customFrames && state.customFrames.length > 0;
+                const extraCount = Array.isArray(state.extraSegments) ? state.extraSegments.length : 0;
+                const extraBadges = [];
+                if (extraCount > 0) extraBadges.push(`+${extraCount}구간`);
+                if (state.pingPong) extraBadges.push('🔁');
+                const badgeSuffix = extraBadges.length > 0 ? ` ${extraBadges.join(' ')}` : '';
 
                 let frameCountHTML = "";
                 if (isCustom) {
-                    frameCountHTML = `${actualCount} (수동 지정)`;
+                    frameCountHTML = `${actualCount} (수동)${badgeSuffix}`;
                 } else {
                     const rangeCount = state.endFrame - state.startFrame + 1;
-                    if (state.frameSkip > 1) {
-                        frameCountHTML = `${rangeCount} (실제: ${actualCount})`;
+                    if (state.frameSkip > 1 || extraCount > 0 || state.pingPong) {
+                        frameCountHTML = `${actualCount}f (원본 ${rangeCount})${badgeSuffix}`;
                     } else {
                         frameCountHTML = `${rangeCount}`;
                     }
@@ -5986,11 +7279,12 @@
 
                 card.innerHTML = `
                     <div class="state-card-header">
-                        <div style="display: flex; align-items: center; gap: 4px; overflow: hidden; max-width: 130px;">
-                            <span style="font-size:0.7em; background:var(--panel-accent); color:var(--accent-color); padding:1px 4px; border-radius:3px; border:1px solid var(--border-color); font-weight:bold;">#${displayId}</span>
-                            <span class="state-card-title" title="${state.name}">${state.name}</span>
+                        <div class="state-card-name-wrap" style="display: flex; align-items: center; gap: 4px; overflow: hidden; flex: 1; min-width: 0;">
+                            <span style="font-size:0.7em; background:var(--panel-accent); color:var(--accent-color); padding:1px 4px; border-radius:3px; border:1px solid var(--border-color); font-weight:bold; flex-shrink:0;">#${displayId}</span>
+                            <span class="state-card-title" data-state-index="${index}" title="${state.name} (더블클릭하여 이름 수정)" ondblclick="event.stopPropagation(); startInlineRenameStoryboardState(${index})">${state.name}</span>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 2px;">
+                        <div style="display: flex; align-items: center; gap: 2px; flex-shrink: 0;">
+                            <button type="button" class="state-card-rename-btn" onclick="event.stopPropagation(); startInlineRenameStoryboardState(${index})" title="'${state.name}' 이름 수정">✏️</button>
                             <button type="button" class="state-card-order-btn" ${isFirst ? 'disabled' : ''} onclick="event.stopPropagation(); moveStateOrder(${index}, ${index - 1})" title="순서 앞으로 이동 (◀)">◀</button>
                             <button type="button" class="state-card-order-btn" ${isLast ? 'disabled' : ''} onclick="event.stopPropagation(); moveStateOrder(${index}, ${index + 1})" title="순서 뒤로 이동 (▶)">▶</button>
                             <button class="state-card-delete" onclick="event.stopPropagation(); deleteState(${index})" title="'${state.name}' 상태 삭제">✕</button>
@@ -6237,6 +7531,7 @@
             const onDown = (e, handleType) => {
                 isDragging = handleType;
                 document.body.style.cursor = 'ew-resize';
+                e.stopPropagation();
                 e.preventDefault();
             };
 
@@ -6245,6 +7540,18 @@
 
             handleStart.addEventListener('touchstart', (e) => onDown(e, 'start'));
             handleEnd.addEventListener('touchstart', (e) => onDown(e, 'end'));
+
+            // Direct timeline track click/drag scrubbing to update video & center preview
+            const onTrackScrubStart = (e) => {
+                if (e.target === handleStart || e.target === handleEnd) return;
+                if (!totalFrames || totalFrames <= 0) return;
+                isDragging = 'scrub';
+                document.body.style.cursor = 'ew-resize';
+                onMove(e);
+                e.preventDefault();
+            };
+            timelineTrack.addEventListener('mousedown', onTrackScrubStart);
+            timelineTrack.addEventListener('touchstart', onTrackScrubStart);
 
             window.addEventListener('mousemove', onMove);
             window.addEventListener('touchmove', onMove);
@@ -6261,9 +7568,23 @@
             let pct = (clientX - rect.left) / rect.width;
             pct = Math.max(0, Math.min(1, pct));
 
-            const targetFrame = Math.round(pct * totalFrames);
-            const activeState = projectConfig.states[activeStateIndex];
+            const maxFrame = Math.max(0, totalFrames - 1);
+            const targetFrame = Math.min(maxFrame, Math.round(pct * totalFrames));
 
+            if (isDragging === 'scrub') {
+                if (previewVideo && previewVideo.duration) {
+                    previewVideo.currentTime = targetFrame / (projectConfig.fps || 30);
+                }
+                const playhead = document.getElementById('timelinePlayhead');
+                if (playhead && totalFrames > 0) {
+                    playhead.style.left = `${(targetFrame / totalFrames) * 100}%`;
+                    playhead.style.display = 'block';
+                }
+                syncPreviewToVideoFrame(targetFrame, true);
+                return;
+            }
+
+            const activeState = projectConfig.states[activeStateIndex];
             if (!activeState) return;
 
             if (isDragging === 'start') {
@@ -6273,10 +7594,13 @@
             }
 
             const currentFrame = isDragging === 'start' ? activeState.startFrame : activeState.endFrame;
-            previewVideo.currentTime = currentFrame / projectConfig.fps;
+            if (previewVideo && previewVideo.duration) {
+                previewVideo.currentTime = currentFrame / (projectConfig.fps || 30);
+            }
 
             updateTimelineHandles();
             updateJsonPreview();
+            syncPreviewToVideoFrame(currentFrame, true);
 
             const activeCard = storyboardContainer.querySelector('.state-storyboard-card.active-card');
             if (activeCard) {
@@ -6296,10 +7620,17 @@
 
         function onUp() {
             if (isDragging) {
-                const idx = activeStateIndex;
-                extractStateFrames(idx).then(() => renderStates());
+                const dragType = isDragging;
                 isDragging = null;
                 document.body.style.cursor = 'default';
+
+                if (dragType === 'start' || dragType === 'end') {
+                    const activeState = projectConfig.states[activeStateIndex];
+                    const seekFrame = activeState
+                        ? (dragType === 'start' ? activeState.startFrame : activeState.endFrame)
+                        : null;
+                    onActiveStateRangeChanged({ seekFrame });
+                }
             }
         }
 
@@ -6350,10 +7681,7 @@
                 activeState.endFrame = Math.max(activeState.startFrame + 1, currentFrame);
             }
 
-            updateTimelineHandles();
-            updateJsonPreview();
-
-            extractStateFrames(activeStateIndex).then(() => renderStates());
+            onActiveStateRangeChanged({ seekFrame: currentFrame });
         }
 
         function formatTime(secs) {
@@ -6472,6 +7800,8 @@
                 }
 
                 loadingScreen.style.display = 'none';
+                hasGeneratedSpriteSheetPreview = true;
+                clearSpriteSheetPreviewOutdated();
                 showToastNotification(`스프라이트 시트 생성 완료! (${spritesheetCanvas.width}×${spritesheetCanvas.height}px, 프레임 ${fWidth}×${fHeight}px, ${layout.cols}×${layout.rows} 격자 / ${allFrames.length}f)`);
 
             } catch (err) {
@@ -6595,12 +7925,28 @@
             exportSingleFramePNG(frameIdx);
         }
 
+        function exportSourceVideoCurrentSingleFrame() {
+            const fps = projectConfig.fps || 30;
+            let frameIdx = getCurrentActiveFrameIndex();
+            if (previewVideo && previewVideo.readyState >= 1 && !isNaN(previewVideo.currentTime)) {
+                frameIdx = Math.max(0, Math.round(previewVideo.currentTime * fps));
+            }
+            const input = document.getElementById('singleExportFrameInput');
+            if (input) input.value = frameIdx;
+            exportSingleFramePNG(frameIdx);
+        }
+
         function exportVeCurrentSingleFrame() {
-            if (veSelectedFrames && veSelectedFrames.length > 0) {
-                const idx = (vePreviewIndex > 0 ? vePreviewIndex - 1 : 0) % veSelectedFrames.length;
-                exportSingleFramePNG(veSelectedFrames[idx]);
+            if (typeof veCurrentDisplayedFrame === 'number' && !isNaN(veCurrentDisplayedFrame)) {
+                exportSingleFramePNG(veCurrentDisplayedFrame);
+                return;
+            }
+            const activeState = projectConfig.states[activeStateIndex];
+            const previewFrames = getVePreviewFramesList(activeState);
+            if (previewFrames && previewFrames.length > 0) {
+                const idx = (vePreviewIndex > 0 ? vePreviewIndex - 1 : 0) % previewFrames.length;
+                exportSingleFramePNG(previewFrames[idx]);
             } else {
-                const activeState = projectConfig.states[activeStateIndex];
                 exportSingleFramePNG(activeState ? activeState.startFrame : 0);
             }
         }
@@ -6649,6 +7995,11 @@
                 updateSpriteTextureOptSummary();
             }
 
+            if (typeof syncAllOptionLockStates === 'function') {
+                syncAllOptionLockStates();
+            }
+
+            markSpriteSheetPreviewOutdated();
             updateCenterPreview();
 
             // 4. 비디오 로드 상태에서 현재 활성 상태 프레임 백그라운드 추출
@@ -6708,6 +8059,10 @@
             previewVideo.addEventListener('playing', startPreviewLoop);
             previewVideo.addEventListener('seeked', () => {
                 if (previewVideo.paused) renderPreviewFrame();
+                if (!isCenterPreviewSyncingVideo && !centerPreviewIsPlaying) {
+                    const currentFrame = Math.round(previewVideo.currentTime * (projectConfig.fps || 30));
+                    syncPreviewToVideoFrame(currentFrame, Boolean(isDragging));
+                }
             });
 
             previewVideo.addEventListener('timeupdate', () => {
@@ -6718,6 +8073,11 @@
                     const pct = (previewVideo.currentTime / videoDuration) * 100;
                     playhead.style.left = `${pct}%`;
                     playhead.style.display = 'block';
+                }
+
+                if (!isCenterPreviewSyncingVideo && !centerPreviewIsPlaying && previewVideo.readyState >= 2) {
+                    const currentFrame = Math.round(previewVideo.currentTime * (projectConfig.fps || 30));
+                    syncPreviewToVideoFrame(currentFrame, !previewVideo.paused || Boolean(isDragging));
                 }
 
                 if (!isPlayingSegment) return;
@@ -6745,7 +8105,111 @@
             });
         }
 
-        // --- Audio WAV Exporter ---
+        // --- Audio WAV Exporter (with Extra Segments & Ping-Pong Silence Synchronization) ---
+        async function ensureDecodedAudioBuffer() {
+            if (!loadedVideoFile) return null;
+            if (!decodedAudioBuffer) {
+                const arrayBuffer = await loadedVideoFile.arrayBuffer();
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                decodedAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                audioCtx.close();
+            }
+            return decodedAudioBuffer;
+        }
+
+        function buildStateAudioBuffer(state, srcBuffer) {
+            if (!state || !srcBuffer) return null;
+            const plan = computeStateAudioPlan(state);
+            if (plan.totalFrames <= 0 || plan.totalDurationSec <= 0) return null;
+
+            const sampleRate = srcBuffer.sampleRate;
+            const numChannels = srcBuffer.numberOfChannels;
+            const fadeSamplesMax = Math.floor(0.005 * sampleRate); // 5ms anti-click/pop fade
+
+            // Precompute exact sample count per block
+            const blockSamplesList = plan.blocks.map(b => Math.max(0, Math.round(b.durationSec * sampleRate)));
+            const totalSamples = blockSamplesList.reduce((acc, n) => acc + n, 0);
+            if (totalSamples <= 0) return null;
+
+            // Allocate zero-initialized Float32Array per channel (0.0 = pure silence)
+            const outChannels = [];
+            for (let ch = 0; ch < numChannels; ch++) {
+                outChannels.push(new Float32Array(totalSamples));
+            }
+
+            const baseStartTime = state.startFrame / plan.fps;
+            const segMap = {};
+            sanitizeExtraSegments(state.extraSegments).forEach(s => { segMap[s.id] = s; });
+
+            let writeOffset = 0;
+            for (let bi = 0; bi < plan.blocks.length; bi++) {
+                const block = plan.blocks[bi];
+                const blockLen = blockSamplesList[bi];
+
+                if (!block.muteAudio && blockLen > 0) {
+                    let srcStartSample = 0;
+                    let srcEndSample = 0;
+                    let reverseAudio = false;
+
+                    if (block.kind === 'base') {
+                        const relStartSec = Math.max(0, block.baseStartOrd) * plan.secPerFrame;
+                        const relEndSec = (Math.max(0, block.baseEndOrd) + 1) * plan.secPerFrame;
+                        srcStartSample = Math.max(0, Math.floor((baseStartTime + relStartSec) * sampleRate));
+                        srcEndSample = Math.min(srcBuffer.length, Math.ceil((baseStartTime + relEndSec) * sampleRate));
+                    } else if (block.kind === 'segment' && block.segmentId && segMap[block.segmentId]) {
+                        const seg = segMap[block.segmentId];
+                        srcStartSample = Math.max(0, Math.floor((seg.startFrame / plan.fps) * sampleRate));
+                        srcEndSample = Math.min(srcBuffer.length, Math.ceil(((seg.endFrame + 1) / plan.fps) * sampleRate));
+                        reverseAudio = !!seg.reverse;
+                    }
+
+                    const availLen = Math.max(0, srcEndSample - srcStartSample);
+                    if (availLen > 0) {
+                        const prevMuted = bi > 0 && plan.blocks[bi - 1].muteAudio;
+                        const nextMuted = bi < plan.blocks.length - 1 && plan.blocks[bi + 1].muteAudio;
+                        const fadeInLen = prevMuted ? Math.min(fadeSamplesMax, Math.floor(blockLen / 4)) : 0;
+                        const fadeOutLen = nextMuted ? Math.min(fadeSamplesMax, Math.floor(blockLen / 4)) : 0;
+
+                        for (let ch = 0; ch < numChannels; ch++) {
+                            const srcData = srcBuffer.getChannelData(ch);
+                            const dstData = outChannels[ch];
+                            const copyLen = Math.min(blockLen, availLen);
+
+                            for (let s = 0; s < copyLen; s++) {
+                                const srcIdx = reverseAudio
+                                    ? (srcStartSample + availLen - 1 - (s % availLen))
+                                    : (srcStartSample + s);
+                                let val = srcData[srcIdx];
+
+                                // Apply smooth 5ms linear fade at boundaries with silence blocks
+                                if (fadeInLen > 0 && s < fadeInLen) {
+                                    val *= (s / fadeInLen);
+                                }
+                                if (fadeOutLen > 0 && s >= copyLen - fadeOutLen) {
+                                    val *= ((copyLen - 1 - s) / fadeOutLen);
+                                }
+                                dstData[writeOffset + s] = val;
+                            }
+                        }
+                    }
+                }
+                // Muted blocks (extraSegments with muteAudio:true & pingpong return) remain 0.0 (pure silence)
+                writeOffset += blockLen;
+            }
+
+            return {
+                buffer: {
+                    numberOfChannels: numChannels,
+                    sampleRate: sampleRate,
+                    length: totalSamples,
+                    getChannelData: function (ch) {
+                        return outChannels[ch];
+                    }
+                },
+                plan
+            };
+        }
+
         async function extractActiveStateAudio() {
             if (!loadedVideoFile) {
                 showToastNotification("먼저 비디오 파일을 선택해 주세요.");
@@ -6758,39 +8222,17 @@
                 return;
             }
 
-            showToastNotification("오디오 데이터 디코딩 준비 중...");
+            showToastNotification("오디오 데이터 디코딩 및 무음 구간 동기화 중...");
 
             try {
-                if (!decodedAudioBuffer) {
-                    const arrayBuffer = await loadedVideoFile.arrayBuffer();
-                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    decodedAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-                    audioCtx.close();
-                }
-
-                const sampleRate = decodedAudioBuffer.sampleRate;
-                const startTime = activeState.startFrame / projectConfig.fps;
-                const endTime = activeState.endFrame / projectConfig.fps;
-
-                const startOffset = Math.floor(startTime * sampleRate);
-                const endOffset = Math.min(decodedAudioBuffer.length, Math.ceil(endTime * sampleRate));
-                const frameCount = endOffset - startOffset;
-
-                if (frameCount <= 0) {
+                const srcBuffer = await ensureDecodedAudioBuffer();
+                const assembled = buildStateAudioBuffer(activeState, srcBuffer);
+                if (!assembled || !assembled.buffer) {
                     showToastNotification("구간 설정이 너무 짧습니다.");
                     return;
                 }
 
-                const slicedBuffer = {
-                    numberOfChannels: decodedAudioBuffer.numberOfChannels,
-                    sampleRate: sampleRate,
-                    length: frameCount,
-                    getChannelData: function (ch) {
-                        return decodedAudioBuffer.getChannelData(ch).subarray(startOffset, endOffset);
-                    }
-                };
-
-                const wavBlob = audioBufferToWav(slicedBuffer);
+                const wavBlob = audioBufferToWav(assembled.buffer);
                 const downloadUrl = URL.createObjectURL(wavBlob);
                 const a = document.createElement('a');
                 a.href = downloadUrl;
@@ -6804,7 +8246,10 @@
                 document.body.removeChild(a);
                 URL.revokeObjectURL(downloadUrl);
 
-                showToastNotification(`WAV 음성 추출 완료: ${a.download}`);
+                const silenceNote = assembled.plan.silenceSec > 0
+                    ? ` (🔇 무음 ${assembled.plan.silenceSec.toFixed(2)}s 포함 / 총 ${assembled.plan.totalDurationSec.toFixed(2)}s)`
+                    : ` (총 ${assembled.plan.totalDurationSec.toFixed(2)}s)`;
+                showToastNotification(`WAV 음성 추출 완료: ${a.download}${silenceNote}`);
 
             } catch (err) {
                 console.error(err);
@@ -7394,6 +8839,8 @@
         let veIsPlaying = true;
         let vePlaybackIntervalId = null;
         let vePreviewIndex = 0;
+        let veCurrentDisplayedFrame = null;
+        let veLastClickedFrame = null;
         let veStopLoadingFlag = false;
 
         async function openManualFrameVisualEditor() {
@@ -7418,19 +8865,25 @@
                 idInput.value = activeState.id !== undefined && activeState.id !== null ? activeState.id : (activeStateIndex + 1);
             }
 
-            // Set selections
-            veSelectedFrames = getStateFramesList(activeState);
-            veExtractedThumbnails = {};
+            // Set selections (base frames only; extraSegments & pingPong are layered non-destructively)
+            veSelectedFrames = getStateBaseFrames(activeState);
+            if (!veExtractedThumbnails) veExtractedThumbnails = {};
             vePreviewIndex = 0;
+            veCurrentDisplayedFrame = null;
+            veLastClickedFrame = null;
+            veIsPlaying = true;
+            const playBtn = document.getElementById('vePlayBtn');
+            if (playBtn) playBtn.textContent = '⏸ 일시정지';
 
-            // Render placeholders
+            // Render placeholders (reusing already cached thumbnails immediately)
             renderVeFramesGridPlaceholders(activeState);
 
-            // Start async thumbnail extraction
+            // Start async thumbnail extraction for uncached frames
             veStopLoadingFlag = false;
             extractAllVeFrameThumbnails(activeState);
 
             // Start preview loop
+            syncPingPongAndSegmentButtons();
             startVePreviewAnimation();
             updateVeSummaryInfo(activeState);
         }
@@ -7444,6 +8897,13 @@
             }
         }
 
+        function updateVeCardVisualState(f, isSelected) {
+            const card = document.getElementById(`ve-frame-card-${f}`);
+            if (!card) return;
+            card.style.border = isSelected ? '2px solid var(--accent-color)' : '2px solid var(--border-color)';
+            card.style.opacity = isSelected ? '1' : '0.5';
+        }
+
         function renderVeFramesGridPlaceholders(state) {
             const grid = document.getElementById('veFramesGrid');
             grid.innerHTML = '';
@@ -7453,31 +8913,27 @@
 
             for (let f = start; f <= end; f++) {
                 const isSelected = veSelectedFrames.includes(f);
+                const cachedUrl = veExtractedThumbnails ? veExtractedThumbnails[f] : null;
                 const card = document.createElement('div');
                 card.className = 've-frame-card';
                 card.id = `ve-frame-card-${f}`;
-                card.style.backgroundColor = 'var(--panel-accent)';
                 card.style.border = isSelected ? '2px solid var(--accent-color)' : '2px solid var(--border-color)';
-                card.style.borderRadius = '6px';
-                card.style.padding = '8px';
-                card.style.cursor = 'pointer';
-                card.style.display = 'flex';
-                card.style.flexDirection = 'column';
-                card.style.alignItems = 'center';
-                card.style.gap = '6px';
                 card.style.opacity = isSelected ? '1' : '0.5';
-                card.style.transition = 'all 0.2s';
 
                 card.innerHTML = `
-                    <div style="width: 100%; aspect-ratio: 1; background-color: #000; border-radius: 4px; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative;">
-                        <!-- Spinner until loaded -->
-                        <div class="ve-spinner-${f} spinner" style="width:20px; height:20px; border-width:2px;"></div>
-                        <img id="ve-img-${f}" style="display:none; max-width:100%; max-height:100%; object-fit:contain;">
+                    <div class="ve-card-actions">
+                        <button type="button" class="ve-card-action-btn preview-btn" title="F${f} 우측 미리보기에서 바로 확인" onclick="event.stopPropagation(); jumpVePreviewToFrame(${f});">👁️</button>
+                        <button type="button" class="ve-card-action-btn export-btn" title="프레임 F${f} 1장 PNG 바로 내보내기" onclick="event.stopPropagation(); exportSingleFramePNG(${f});">📸</button>
                     </div>
-                    <span style="font-size: 0.8em; font-weight: bold; color: var(--text-color);">F${f}</span>
+                    <div class="ve-thumb-box checkerboard-bg">
+                        <!-- Spinner until loaded -->
+                        <div class="ve-spinner-${f} spinner" style="width:20px; height:20px; border-width:2px; ${cachedUrl ? 'display:none;' : ''}"></div>
+                        <img id="ve-img-${f}" class="ve-thumb-img" ${cachedUrl ? `src="${cachedUrl}" style="display:block;"` : 'style="display:none;"'}>
+                    </div>
+                    <span style="font-size: 0.8em; font-weight: bold; color: var(--text-color); font-family: monospace;">F${f}</span>
                 `;
 
-                card.onclick = () => toggleVeFrameSelection(f);
+                card.onclick = (e) => toggleVeFrameSelection(f, e);
                 grid.appendChild(card);
             }
         }
@@ -7492,8 +8948,20 @@
             tempCanvas.width = sw;
             tempCanvas.height = sh;
 
+            let extractedAny = false;
             for (let f = start; f <= end; f++) {
                 if (veStopLoadingFlag) break;
+
+                if (veExtractedThumbnails[f]) {
+                    const img = document.getElementById(`ve-img-${f}`);
+                    const spinner = document.querySelector(`.ve-spinner-${f}`);
+                    if (img && spinner) {
+                        if (!img.src) img.src = veExtractedThumbnails[f];
+                        img.style.display = 'block';
+                        spinner.style.display = 'none';
+                    }
+                    continue;
+                }
 
                 if (videoBlobUrl) {
                     const targetTime = f / projectConfig.fps;
@@ -7505,6 +8973,7 @@
                     }
                     const dataUrl = tempCanvas.toDataURL('image/png');
                     veExtractedThumbnails[f] = dataUrl;
+                    extractedAny = true;
 
                     // Update UI image
                     const img = document.getElementById(`ve-img-${f}`);
@@ -7520,32 +8989,45 @@
                 }
             }
 
-            // Refresh filmstrip and center preview with newly cached thumbnails
-            renderCenterFilmstrip();
-            renderCenterPreviewFrame();
+            if (extractedAny) {
+                // Refresh filmstrip and center preview with newly cached thumbnails
+                renderCenterFilmstrip();
+                renderCenterPreviewFrame();
+            }
         }
 
-        function toggleVeFrameSelection(f) {
-            const index = veSelectedFrames.indexOf(f);
-            const card = document.getElementById(`ve-frame-card-${f}`);
+        function toggleVeFrameSelection(f, event) {
+            const activeState = projectConfig.states[activeStateIndex];
 
-            if (index > -1) {
-                veSelectedFrames.splice(index, 1);
-                if (card) {
-                    card.style.border = '2px solid var(--border-color)';
-                    card.style.opacity = '0.5';
+            if (event && event.shiftKey && veLastClickedFrame !== null && activeState) {
+                const targetSelect = !veSelectedFrames.includes(f);
+                const rangeStart = Math.min(veLastClickedFrame, f);
+                const rangeEnd = Math.max(veLastClickedFrame, f);
+                for (let rf = rangeStart; rf <= rangeEnd; rf++) {
+                    if (rf < activeState.startFrame || rf > activeState.endFrame) continue;
+                    const idx = veSelectedFrames.indexOf(rf);
+                    if (targetSelect && idx === -1) {
+                        veSelectedFrames.push(rf);
+                    } else if (!targetSelect && idx > -1) {
+                        veSelectedFrames.splice(idx, 1);
+                    }
+                    updateVeCardVisualState(rf, targetSelect);
                 }
-            } else {
-                veSelectedFrames.push(f);
                 veSelectedFrames.sort((a, b) => a - b);
-                if (card) {
-                    card.style.border = '2px solid var(--accent-color)';
-                    card.style.opacity = '1';
+            } else {
+                const index = veSelectedFrames.indexOf(f);
+                if (index > -1) {
+                    veSelectedFrames.splice(index, 1);
+                    updateVeCardVisualState(f, false);
+                } else {
+                    veSelectedFrames.push(f);
+                    veSelectedFrames.sort((a, b) => a - b);
+                    updateVeCardVisualState(f, true);
                 }
             }
 
-            const activeState = projectConfig.states[activeStateIndex];
-            updateVeSummaryInfo(activeState);
+            veLastClickedFrame = f;
+            if (activeState) updateVeSummaryInfo(activeState);
         }
 
         function toggleAllVisualFrames(select) {
@@ -7597,12 +9079,30 @@
             updateVeSummaryInfo(activeState);
         }
 
+        function getVePreviewFramesList(state) {
+            if (!state) return [...veSelectedFrames];
+            if (veSelectedFrames.length === 0 && (!state.extraSegments || state.extraSegments.length === 0)) {
+                return [];
+            }
+            const draftState = {
+                ...state,
+                customFrames: [...veSelectedFrames]
+            };
+            return getStateFramesList(draftState);
+        }
+
         function updateVeSummaryInfo(state) {
             const totalRange = state.endFrame - state.startFrame + 1;
+            const finalFrames = getVePreviewFramesList(state);
+            const finalCount = finalFrames.length;
+            const extraCount = finalCount - veSelectedFrames.length;
             document.getElementById('veTotalRangeFrames').textContent = totalRange;
-            document.getElementById('veSelectedSpritesCount').textContent = veSelectedFrames.length;
+            document.getElementById('veSelectedSpritesCount').textContent = extraCount > 0
+                ? `${finalCount} (기본 ${veSelectedFrames.length} + 추가/핑퐁 ${extraCount})`
+                : `${finalCount}`;
 
-            const duration = totalRange / projectConfig.fps;
+            const fps = projectConfig.fps || 30;
+            const duration = finalCount / fps;
             document.getElementById('veTotalDuration').textContent = `${duration.toFixed(2)}s`;
 
             // Update expected filename preview
@@ -7612,11 +9112,62 @@
             const cleanName = rawName.replace(/[^a-zA-Z0-9가-힣_-]/g, "") || "state";
             const fw = parseInt(document.getElementById('frameWidth').value) || 128;
             const fh = parseInt(document.getElementById('frameHeight').value) || 128;
-            const count = veSelectedFrames.length;
-            const previewFilename = `${charId}_${cleanName}_spritesheet_${fw}_${fh}_${count}.png`;
+            const previewFilename = `${charId}_${cleanName}_spritesheet_${fw}_${fh}_${finalCount}.png`;
             const filenameEl = document.getElementById('veExpectedFilename');
             if (filenameEl) {
                 filenameEl.textContent = previewFilename;
+            }
+            syncPingPongAndSegmentButtons();
+        }
+
+        function renderVePreviewFrame(frameNum, displayIdx, totalCount) {
+            const canvas = document.getElementById('vePreviewCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const noFramesMsg = document.getElementById('veNoFramesMsg');
+            const counterEl = document.getElementById('veFrameIndexCounter');
+            const quickLabel = document.getElementById('vePreviewQuickExportLabel');
+
+            if (frameNum === null || frameNum === undefined) {
+                veCurrentDisplayedFrame = null;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (noFramesMsg) noFramesMsg.style.display = 'block';
+                if (counterEl) counterEl.textContent = '0 / 0';
+                if (quickLabel) quickLabel.textContent = 'F0';
+                return;
+            }
+
+            veCurrentDisplayedFrame = frameNum;
+            if (noFramesMsg) noFramesMsg.style.display = 'none';
+            if (counterEl) {
+                counterEl.textContent = totalCount > 0
+                    ? `${displayIdx + 1} / ${totalCount} (F${frameNum})`
+                    : `단독 보기 (F${frameNum})`;
+            }
+            if (quickLabel) quickLabel.textContent = `F${frameNum}`;
+
+            const imgDataUrl = veExtractedThumbnails ? veExtractedThumbnails[frameNum] : null;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (imgDataUrl) {
+                const img = new Image();
+                img.onload = function () {
+                    const iw = img.naturalWidth || canvas.width;
+                    const ih = img.naturalHeight || canvas.height;
+                    if (canvas.width !== iw || canvas.height !== ih) {
+                        canvas.width = iw;
+                        canvas.height = ih;
+                    }
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, iw, ih);
+                };
+                img.src = imgDataUrl;
+            } else {
+                ctx.fillStyle = '#1a1a2e';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#f8f8f2';
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Loading F${frameNum}...`, canvas.width / 2, canvas.height / 2);
             }
         }
 
@@ -7624,69 +9175,87 @@
             if (vePlaybackIntervalId) clearInterval(vePlaybackIntervalId);
 
             const canvas = document.getElementById('vePreviewCanvas');
-            const ctx = canvas.getContext('2d');
             const fps = projectConfig.fps || 30;
+            const activeStateInit = projectConfig.states[activeStateIndex];
 
-            // Resize canvas to match crop aspect ratio (avoid 1:1 distortion)
-            const { sw, sh } = getCropRect();
+            // Resize canvas to match active state's crop aspect ratio
+            const { sw, sh } = getCropRect(activeStateInit);
             if (sw > 0 && sh > 0) {
                 canvas.width = sw;
                 canvas.height = sh;
             }
 
-            vePlaybackIntervalId = setInterval(() => {
-                if (!veIsPlaying) return;
+            const drawTick = () => {
+                const activeState = projectConfig.states[activeStateIndex];
+                const previewFrames = getVePreviewFramesList(activeState);
 
-                if (veSelectedFrames.length === 0) {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    document.getElementById('veNoFramesMsg').style.display = 'block';
-                    document.getElementById('veFrameIndexCounter').textContent = '0 / 0';
+                if (previewFrames.length === 0) {
+                    renderVePreviewFrame(null, 0, 0);
                     return;
                 }
 
-                document.getElementById('veNoFramesMsg').style.display = 'none';
-
-                if (vePreviewIndex >= veSelectedFrames.length) {
+                if (vePreviewIndex >= previewFrames.length) {
                     vePreviewIndex = 0;
                 }
 
-                const currentFrame = veSelectedFrames[vePreviewIndex];
-                const imgDataUrl = veExtractedThumbnails[currentFrame];
+                const currentFrame = previewFrames[vePreviewIndex];
+                renderVePreviewFrame(currentFrame, vePreviewIndex, previewFrames.length);
+                vePreviewIndex = (vePreviewIndex + 1) % previewFrames.length;
+            };
 
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                if (imgDataUrl) {
-                    const img = new Image();
-                    img.onload = function () {
-                        // Draw with letterbox/pillarbox to preserve aspect ratio
-                        const cw = canvas.width, ch = canvas.height;
-                        const iw = img.naturalWidth || cw, ih = img.naturalHeight || ch;
-                        const scale = Math.min(cw / iw, ch / ih);
-                        const dw = iw * scale, dh = ih * scale;
-                        const dx = (cw - dw) / 2, dy = (ch - dw) / 2;
-                        ctx.drawImage(img, dx, dy, dw, dh);
-                    };
-                    img.src = imgDataUrl;
-                } else {
-                    ctx.fillStyle = '#1a1a2e';
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    ctx.fillStyle = 'var(--text-color)';
-                    ctx.font = '14px sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillText(`Loading F${currentFrame}...`, canvas.width / 2, canvas.height / 2);
-                }
-
-                document.getElementById('veFrameIndexCounter').textContent = `${vePreviewIndex + 1} / ${veSelectedFrames.length}`;
-                vePreviewIndex++;
+            drawTick();
+            vePlaybackIntervalId = setInterval(() => {
+                if (!veIsPlaying) return;
+                drawTick();
             }, 1000 / fps);
         }
 
         function toggleVePreviewPlayback() {
             const btn = document.getElementById('vePlayBtn');
             veIsPlaying = !veIsPlaying;
-            if (veIsPlaying) {
-                btn.textContent = '⏸ 일시정지';
+            if (btn) {
+                btn.textContent = veIsPlaying ? '⏸ 일시정지' : '▶ 재생';
+            }
+        }
+
+        function stepVePreviewFrame(dir) {
+            veIsPlaying = false;
+            const btn = document.getElementById('vePlayBtn');
+            if (btn) btn.textContent = '▶ 재생';
+
+            const activeState = projectConfig.states[activeStateIndex];
+            const previewFrames = getVePreviewFramesList(activeState);
+            if (previewFrames.length === 0) {
+                renderVePreviewFrame(null, 0, 0);
+                return;
+            }
+
+            const currentIdx = (vePreviewIndex - 1 + previewFrames.length) % previewFrames.length;
+            const nextIdx = (currentIdx + dir + previewFrames.length) % previewFrames.length;
+            renderVePreviewFrame(previewFrames[nextIdx], nextIdx, previewFrames.length);
+            vePreviewIndex = (nextIdx + 1) % previewFrames.length;
+        }
+
+        function jumpVePreviewToFrame(frameNum) {
+            veIsPlaying = false;
+            const btn = document.getElementById('vePlayBtn');
+            if (btn) btn.textContent = '▶ 재생';
+
+            const activeState = projectConfig.states[activeStateIndex];
+            const previewFrames = getVePreviewFramesList(activeState);
+            const foundIdx = previewFrames.indexOf(frameNum);
+            if (foundIdx >= 0) {
+                renderVePreviewFrame(frameNum, foundIdx, previewFrames.length);
+                vePreviewIndex = (foundIdx + 1) % previewFrames.length;
             } else {
-                btn.textContent = '▶ 재생';
+                renderVePreviewFrame(frameNum, 0, 0);
+            }
+        }
+
+        function toggleVeCheckerboard() {
+            const container = document.getElementById('vePreviewContainer');
+            if (container) {
+                container.classList.toggle('checkerboard-bg');
             }
         }
 
@@ -7702,16 +9271,153 @@
             setTimeout(() => modal.style.display = 'none', 300);
         }
 
+        // --- Unified State Rename & Inline Editing ---
+        function renameState(index, rawNewName, options = {}) {
+            const { silent = false } = options;
+            const state = projectConfig.states[index];
+            if (!state) return false;
+
+            const newName = (rawNewName || '').trim();
+            if (!newName) return false;
+
+            const oldName = state.name;
+            if (oldName === newName) return false;
+
+            state.name = newName;
+
+            // Keep extraSegments sourceStateName references in sync across all states
+            projectConfig.states.forEach(st => {
+                if (Array.isArray(st.extraSegments)) {
+                    st.extraSegments.forEach(seg => {
+                        if (seg.sourceStateName === oldName) {
+                            seg.sourceStateName = newName;
+                        }
+                    });
+                }
+            });
+
+            renderStates();
+            renderPromptStates();
+            updateJsonPreview();
+
+            if (index === activeStateIndex) {
+                const filmstripLabel = document.getElementById('filmstripStateLabel');
+                if (filmstripLabel) filmstripLabel.textContent = newName;
+                const inspectorName = document.getElementById('inspectorStateName');
+                if (inspectorName) inspectorName.value = newName;
+                const veStateName = document.getElementById('veStateName');
+                if (veStateName) veStateName.textContent = newName;
+                const veNameInput = document.getElementById('veStateNameInput');
+                if (veNameInput && document.activeElement !== veNameInput) veNameInput.value = newName;
+                if (currentInspectorTab === 'audio' && typeof updateInspectorAudioInfo === 'function') {
+                    updateInspectorAudioInfo();
+                }
+            }
+
+            if (!silent && typeof showToastNotification === 'function') {
+                showToastNotification(`상태 이름이 '${oldName}' → '${newName}'(으)로 변경되었습니다.`);
+            }
+            return true;
+        }
+
+        function startInlineRenameStoryboardState(index) {
+            const state = projectConfig.states[index];
+            if (!state) return;
+
+            const titleEl = storyboardContainer.querySelector(`.state-card-title[data-state-index="${index}"]`);
+            if (!titleEl) return;
+
+            const card = titleEl.closest('.state-storyboard-card');
+            const prevDraggable = card ? card.draggable : true;
+            if (card) card.draggable = false;
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'state-inline-rename-input';
+            input.value = state.name;
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                if (card) card.draggable = prevDraggable;
+                if (commit) {
+                    const changed = renameState(index, input.value);
+                    if (!changed) renderStates();
+                } else {
+                    renderStates();
+                }
+            };
+
+            input.addEventListener('click', (e) => e.stopPropagation());
+            input.addEventListener('mousedown', (e) => e.stopPropagation());
+            input.addEventListener('keydown', (e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    finish(true);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    finish(false);
+                }
+            });
+            input.addEventListener('blur', () => finish(true));
+
+            titleEl.replaceWith(input);
+            input.focus();
+            input.select();
+        }
+
+        function startTimelineStateInlineRename() {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) return;
+
+            const selectEl = document.getElementById('activeStateSelect');
+            const inputEl = document.getElementById('timelineStateRenameInput');
+            if (!selectEl || !inputEl) return;
+
+            selectEl.style.display = 'none';
+            inputEl.style.display = 'inline-block';
+            inputEl.value = activeState.name;
+            inputEl.focus();
+            inputEl.select();
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                inputEl.style.display = 'none';
+                selectEl.style.display = '';
+                inputEl.onkeydown = null;
+                inputEl.onblur = null;
+                if (commit) {
+                    renameState(activeStateIndex, inputEl.value);
+                }
+            };
+
+            inputEl.onkeydown = (e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    finish(true);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    finish(false);
+                }
+            };
+            inputEl.onblur = () => finish(true);
+        }
+
         function saveManualFrameVisualEditor() {
             const activeState = projectConfig.states[activeStateIndex];
             if (!activeState) return;
 
-            // Update state name if edited
+            // Update state name if edited (with full cross-UI + extraSegments sync)
             const nameInput = document.getElementById('veStateNameInput');
             if (nameInput) {
                 const newName = nameInput.value.trim();
-                if (newName) {
-                    activeState.name = newName;
+                if (newName && newName !== activeState.name) {
+                    renameState(activeStateIndex, newName, { silent: true });
                 }
             }
 
@@ -7770,6 +9476,11 @@
             updateJsonPreview();
             invalidateFrameCache();
             triggerBatchExtract();
+            updateCenterPreview();
+            markSpriteSheetPreviewOutdated();
+            if (videoBlobUrl) {
+                extractActiveStateFramesInBackground();
+            }
 
             showToastNotification(`모든 상태에 프레임 건너뛰기 ${skipVal}배수 설정이 일괄 적용되었습니다.`);
         }
@@ -7969,7 +9680,9 @@
         }
 
         function onAutoFitSquare1to1Change(checkbox) {
+            syncAllOptionLockStates();
             updateSpriteTextureOptSummary();
+            markSpriteSheetPreviewOutdated();
             updateJsonPreview();
             if (checkbox && checkbox.checked) {
                 showToastNotification('저장된 프레임 수에 맞춘 1:1 정사각 텍스쳐 최적화가 활성화되었습니다.');
@@ -7977,7 +9690,9 @@
         }
 
         function onAutoFitPo2Change(checkbox) {
+            syncAllOptionLockStates();
             updateSpriteTextureOptSummary();
+            markSpriteSheetPreviewOutdated();
             updateJsonPreview();
             if (checkbox && checkbox.checked) {
                 showToastNotification('2^n (Power-of-Two) 1:1 정사각 텍스쳐 모드가 활성화되었습니다.');
@@ -7991,6 +9706,7 @@
                 return;
             }
             updateSpriteTextureOptSummary();
+            markSpriteSheetPreviewOutdated();
             updateJsonPreview();
         }
 
@@ -8024,6 +9740,9 @@
             const sqChk = document.getElementById('autoFitSquare1to1');
             if (sqChk && !sqChk.checked) {
                 sqChk.checked = true;
+            }
+            if (typeof syncAllOptionLockStates === 'function') {
+                syncAllOptionLockStates();
             }
 
             const layout = resolveOptimalSpriteSheetLayout(framesList.length, fw, fh);
@@ -8187,38 +9906,406 @@
         }
 
         async function getAudioBlobForState(state) {
-            if (!loadedVideoFile) return null;
+            if (!loadedVideoFile || !state) return null;
             try {
-                if (!decodedAudioBuffer) {
-                    const arrayBuffer = await loadedVideoFile.arrayBuffer();
-                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    decodedAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-                    audioCtx.close();
-                }
-
-                const sampleRate = decodedAudioBuffer.sampleRate;
-                const startTime = state.startFrame / projectConfig.fps;
-                const endTime = state.endFrame / projectConfig.fps;
-
-                const startOffset = Math.floor(startTime * sampleRate);
-                const endOffset = Math.min(decodedAudioBuffer.length, Math.ceil(endTime * sampleRate));
-                const frameCount = endOffset - startOffset;
-
-                if (frameCount <= 0) return null;
-
-                const slicedBuffer = {
-                    numberOfChannels: decodedAudioBuffer.numberOfChannels,
-                    sampleRate: sampleRate,
-                    length: frameCount,
-                    getChannelData: function (ch) {
-                        return decodedAudioBuffer.getChannelData(ch).subarray(startOffset, endOffset);
-                    }
-                };
-
-                return audioBufferToWav(slicedBuffer);
+                const srcBuffer = await ensureDecodedAudioBuffer();
+                if (!srcBuffer) return null;
+                const assembled = buildStateAudioBuffer(state, srcBuffer);
+                if (!assembled || !assembled.buffer) return null;
+                return audioBufferToWav(assembled.buffer);
             } catch (err) {
                 console.error("Audio extraction failed for state " + state.name, err);
                 return null;
+            }
+        }
+
+        // --- Ping-Pong & Segment Slice / Edit Controller ---
+        let editingSegmentId = null;
+
+        function refreshAfterTimelineEdit() {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) return;
+            centerPreviewIndex = 0;
+            saveConfigToLocalStorage();
+            updateJsonPreview();
+            renderStates();
+            updateCenterPreview();
+            updateInspectorAudioInfo();
+            syncPingPongAndSegmentButtons();
+            if (typeof updateSpriteTextureOptSummary === 'function') {
+                updateSpriteTextureOptSummary();
+            }
+            if (videoBlobUrl && !hasAllVeFramesForState(activeState)) {
+                extractActiveStateFramesInBackground();
+            }
+            const modal = document.getElementById('segmentSliceModal');
+            if (modal && modal.classList.contains('show')) {
+                renderSegmentSliceList();
+            }
+            const veModal = document.getElementById('manualFrameEditorModal');
+            if (veModal && veModal.classList.contains('show')) {
+                vePreviewIndex = 0;
+                updateVeSummaryInfo(activeState);
+            }
+        }
+
+        function toggleActiveStatePingPong(explicitVal = null) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) {
+                showToastNotification("선택된 상태가 없습니다.");
+                return;
+            }
+            activeState.pingPong = (typeof explicitVal === 'boolean') ? explicitVal : !activeState.pingPong;
+            const chk = document.getElementById('segModalPingPongChk');
+            if (chk) chk.checked = !!activeState.pingPong;
+
+            refreshAfterTimelineEdit();
+            const total = getStateFramesList(activeState).length;
+            showToastNotification(
+                activeState.pingPong
+                    ? `'${activeState.name}' 핑퐁 ON (총 ${total}프레임 · 역재생 복귀 구간 🔇 무음 공백 자동 적용)`
+                    : `'${activeState.name}' 핑퐁 OFF (총 ${total}프레임)`
+            );
+        }
+
+        function openSegmentSliceModal() {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) {
+                showToastNotification("먼저 애니메이션 상태를 선택해 주세요.");
+                return;
+            }
+            if (!Array.isArray(activeState.extraSegments)) {
+                activeState.extraSegments = [];
+            }
+
+            const modal = document.getElementById('segmentSliceModal');
+            document.getElementById('segModalStateName').textContent = activeState.name;
+            const ppChk = document.getElementById('segModalPingPongChk');
+            if (ppChk) ppChk.checked = !!activeState.pingPong;
+
+            // Populate source state dropdown
+            const stateSelect = document.getElementById('segSourceStateSelect');
+            stateSelect.innerHTML = '';
+            projectConfig.states.forEach((st, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = `#${st.id ?? (idx + 1)} ${st.name} (F${st.startFrame}~F${st.endFrame})`;
+                stateSelect.appendChild(opt);
+            });
+
+            // Default source selection: pick another state if available, else current state
+            if (projectConfig.states.length > 1) {
+                document.getElementById('segSourceType').value = 'state';
+                const otherIdx = activeStateIndex === 0 ? 1 : 0;
+                stateSelect.value = otherIdx;
+            } else {
+                document.getElementById('segSourceType').value = 'current';
+            }
+
+            resetSegmentForm();
+            renderSegmentSliceList();
+
+            modal.style.display = 'flex';
+            setTimeout(() => modal.classList.add('show'), 10);
+        }
+
+        function closeSegmentSliceModal() {
+            const modal = document.getElementById('segmentSliceModal');
+            if (!modal) return;
+            modal.classList.remove('show');
+            setTimeout(() => modal.style.display = 'none', 250);
+            editingSegmentId = null;
+        }
+
+        function getSegSourceFrameBounds() {
+            const sourceType = document.getElementById('segSourceType')?.value || 'current';
+            const activeState = projectConfig.states[activeStateIndex];
+            if (sourceType === 'state') {
+                const idx = parseInt(document.getElementById('segSourceStateSelect')?.value);
+                const st = projectConfig.states[idx] || activeState;
+                return st ? { start: st.startFrame, end: st.endFrame, name: st.name } : { start: 0, end: 10, name: '' };
+            }
+            if (sourceType === 'current' && activeState) {
+                return { start: activeState.startFrame, end: activeState.endFrame, name: activeState.name };
+            }
+            const maxF = totalFrames > 0 ? totalFrames - 1 : Math.max(30, activeState?.endFrame || 30);
+            return { start: 0, end: maxF, name: '비디오' };
+        }
+
+        function onSegSourceTypeChange() {
+            const sourceType = document.getElementById('segSourceType').value;
+            const stateGroup = document.getElementById('segSourceStateGroup');
+            if (stateGroup) {
+                stateGroup.style.display = sourceType === 'state' ? 'block' : 'none';
+            }
+            const bounds = getSegSourceFrameBounds();
+            if (!editingSegmentId) {
+                document.getElementById('segStartFrame').value = bounds.start;
+                document.getElementById('segEndFrame').value = bounds.end;
+            }
+        }
+
+        function onSegSourceStateChange() {
+            const bounds = getSegSourceFrameBounds();
+            if (!editingSegmentId) {
+                document.getElementById('segStartFrame').value = bounds.start;
+                document.getElementById('segEndFrame').value = bounds.end;
+            }
+        }
+
+        function onSegPositionChange() {
+            const pos = document.getElementById('segPosition').value;
+            const idxGroup = document.getElementById('segInsertIndexGroup');
+            if (idxGroup) {
+                idxGroup.style.display = pos === 'index' ? 'block' : 'none';
+            }
+        }
+
+        function applySegQuickRange(preset) {
+            const bounds = getSegSourceFrameBounds();
+            const mid = Math.floor((bounds.start + bounds.end) / 2);
+            const startEl = document.getElementById('segStartFrame');
+            const endEl = document.getElementById('segEndFrame');
+            const repeatEl = document.getElementById('segRepeat');
+
+            if (preset === 'full') {
+                startEl.value = bounds.start;
+                endEl.value = bounds.end;
+            } else if (preset === 'firstHalf') {
+                startEl.value = bounds.start;
+                endEl.value = mid;
+            } else if (preset === 'secondHalf') {
+                startEl.value = mid;
+                endEl.value = bounds.end;
+            } else if (preset === 'lastHold') {
+                startEl.value = bounds.end;
+                endEl.value = bounds.end;
+                if (repeatEl && parseInt(repeatEl.value) < 5) repeatEl.value = 5;
+            }
+        }
+
+        function setSegFrameFromVideo(target) {
+            if (!previewVideo || !previewVideo.duration) {
+                showToastNotification("비디오가 로드되지 않았습니다.");
+                return;
+            }
+            const curFrame = Math.max(0, Math.round(previewVideo.currentTime * (projectConfig.fps || 30)));
+            if (target === 'start') {
+                document.getElementById('segStartFrame').value = curFrame;
+            } else {
+                document.getElementById('segEndFrame').value = curFrame;
+            }
+        }
+
+        function resetSegmentForm() {
+            editingSegmentId = null;
+            document.getElementById('segFormTitle').textContent = '➕ 새 구간 떼어와 추가';
+            document.getElementById('segSubmitBtn').textContent = '➕ 현재 상태에 구간 추가';
+            document.getElementById('segCancelEditBtn').style.display = 'none';
+            document.getElementById('segPosition').value = 'end';
+            document.getElementById('segFrameSkip').value = '1';
+            document.getElementById('segRepeat').value = '1';
+            document.getElementById('segInsertIndex').value = '0';
+            document.getElementById('segLabel').value = '';
+            document.getElementById('segMuteAudio').checked = true;
+            document.getElementById('segReverse').checked = false;
+            onSegPositionChange();
+            onSegSourceTypeChange();
+        }
+
+        function saveSegmentFromForm() {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState) return;
+            if (!Array.isArray(activeState.extraSegments)) activeState.extraSegments = [];
+
+            const sourceType = document.getElementById('segSourceType').value;
+            let sourceStateName = '';
+            if (sourceType === 'state') {
+                const idx = parseInt(document.getElementById('segSourceStateSelect').value);
+                sourceStateName = projectConfig.states[idx]?.name || '';
+            } else if (sourceType === 'current') {
+                sourceStateName = activeState.name;
+            }
+
+            let sFrame = Math.max(0, parseInt(document.getElementById('segStartFrame').value) || 0);
+            let eFrame = Math.max(0, parseInt(document.getElementById('segEndFrame').value) || 0);
+            if (eFrame < sFrame) {
+                const tmp = sFrame; sFrame = eFrame; eFrame = tmp;
+            }
+
+            const frameSkip = Math.max(1, parseInt(document.getElementById('segFrameSkip').value) || 1);
+            const repeat = Math.max(1, Math.min(20, parseInt(document.getElementById('segRepeat').value) || 1));
+            const position = document.getElementById('segPosition').value || 'end';
+            const insertIndex = position === 'index' ? Math.max(0, parseInt(document.getElementById('segInsertIndex').value) || 0) : null;
+            const muteAudio = !!document.getElementById('segMuteAudio').checked;
+            const reverse = !!document.getElementById('segReverse').checked;
+
+            const rawLabel = document.getElementById('segLabel').value.trim();
+            const defaultPrefix = sourceStateName ? `${sourceStateName} ` : '';
+            const label = rawLabel || `${defaultPrefix}F${sFrame}~F${eFrame}`;
+
+            const segObj = {
+                id: editingSegmentId || `seg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                label,
+                sourceType,
+                sourceStateName,
+                startFrame: sFrame,
+                endFrame: eFrame,
+                frameSkip,
+                reverse,
+                repeat,
+                position,
+                insertIndex,
+                muteAudio
+            };
+
+            if (editingSegmentId) {
+                const idx = activeState.extraSegments.findIndex(s => s.id === editingSegmentId);
+                if (idx > -1) activeState.extraSegments[idx] = segObj;
+                showToastNotification(`추가 구간 '${label}'이(가) 수정되었습니다.`);
+            } else {
+                activeState.extraSegments.push(segObj);
+                showToastNotification(`'${label}' 구간이 추가되었습니다. (${muteAudio ? '🔇 무음 공백' : '🔊 원본음'})`);
+            }
+
+            resetSegmentForm();
+            refreshAfterTimelineEdit();
+        }
+
+        function editExtraSegment(segId) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments)) return;
+            const seg = activeState.extraSegments.find(s => s.id === segId);
+            if (!seg) return;
+
+            editingSegmentId = seg.id;
+            document.getElementById('segFormTitle').textContent = `✏️ 구간 수정 (${seg.label})`;
+            document.getElementById('segSubmitBtn').textContent = '💾 수정 내용 저장';
+            document.getElementById('segCancelEditBtn').style.display = 'inline-block';
+
+            document.getElementById('segSourceType').value = seg.sourceType || 'video';
+            onSegSourceTypeChange();
+            if (seg.sourceType === 'state' && seg.sourceStateName) {
+                const matchIdx = projectConfig.states.findIndex(st => st.name === seg.sourceStateName);
+                if (matchIdx > -1) document.getElementById('segSourceStateSelect').value = matchIdx;
+            }
+            document.getElementById('segStartFrame').value = seg.startFrame;
+            document.getElementById('segEndFrame').value = seg.endFrame;
+            document.getElementById('segPosition').value = seg.position || 'end';
+            onSegPositionChange();
+            document.getElementById('segInsertIndex').value = seg.insertIndex ?? 0;
+            document.getElementById('segFrameSkip').value = String(seg.frameSkip || 1);
+            document.getElementById('segRepeat').value = String(seg.repeat || 1);
+            document.getElementById('segLabel').value = seg.label || '';
+            document.getElementById('segMuteAudio').checked = seg.muteAudio !== false;
+            document.getElementById('segReverse').checked = !!seg.reverse;
+            renderSegmentSliceList();
+        }
+
+        function deleteExtraSegment(segId) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments)) return;
+            activeState.extraSegments = activeState.extraSegments.filter(s => s.id !== segId);
+            if (editingSegmentId === segId) resetSegmentForm();
+            refreshAfterTimelineEdit();
+            showToastNotification("추가 구간이 삭제되었습니다.");
+        }
+
+        function moveExtraSegment(segId, dir) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments)) return;
+            const idx = activeState.extraSegments.findIndex(s => s.id === segId);
+            const target = idx + dir;
+            if (idx < 0 || target < 0 || target >= activeState.extraSegments.length) return;
+            const tmp = activeState.extraSegments[idx];
+            activeState.extraSegments[idx] = activeState.extraSegments[target];
+            activeState.extraSegments[target] = tmp;
+            refreshAfterTimelineEdit();
+        }
+
+        function toggleExtraSegmentMute(segId) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments)) return;
+            const seg = activeState.extraSegments.find(s => s.id === segId);
+            if (!seg) return;
+            seg.muteAudio = !seg.muteAudio;
+            refreshAfterTimelineEdit();
+        }
+
+        function toggleExtraSegmentReverse(segId) {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments)) return;
+            const seg = activeState.extraSegments.find(s => s.id === segId);
+            if (!seg) return;
+            seg.reverse = !seg.reverse;
+            refreshAfterTimelineEdit();
+        }
+
+        function clearAllExtraSegments() {
+            const activeState = projectConfig.states[activeStateIndex];
+            if (!activeState || !Array.isArray(activeState.extraSegments) || activeState.extraSegments.length === 0) return;
+            activeState.extraSegments = [];
+            resetSegmentForm();
+            refreshAfterTimelineEdit();
+            showToastNotification("추가된 구간을 모두 비웠습니다.");
+        }
+
+        function renderSegmentSliceList() {
+            const activeState = projectConfig.states[activeStateIndex];
+            const listEl = document.getElementById('segModalList');
+            const countEl = document.getElementById('segListCount');
+            const summaryEl = document.getElementById('segModalSummaryBox');
+            if (!activeState || !listEl) return;
+
+            const segs = sanitizeExtraSegments(activeState.extraSegments);
+            if (countEl) countEl.textContent = segs.length;
+
+            if (segs.length === 0) {
+                listEl.innerHTML = `<div style="color:var(--text-muted); font-size:0.82em; text-align:center; padding:18px 8px; border:1px dashed var(--border-color); border-radius:6px;">
+                    추가된 구간이 없습니다.<br>좌측에서 일부 구간을 떼어와 추가하거나<br>상단의 🔁 핑퐁을 활성화해 보세요.
+                </div>`;
+            } else {
+                listEl.innerHTML = '';
+                segs.forEach((seg, idx) => {
+                    const frameCnt = expandExtraSegmentFrames(seg).length;
+                    const posLabel = seg.position === 'start'
+                        ? '맨 앞'
+                        : (seg.position === 'index' ? `위치 #${seg.insertIndex ?? 0}` : '맨 뒤');
+                    const card = document.createElement('div');
+                    card.className = `seg-item-card ${editingSegmentId === seg.id ? 'editing' : ''}`;
+                    card.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                            <strong style="font-size:0.86em; color:var(--text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${seg.label}</strong>
+                            <span style="font-size:0.74em; font-family:monospace; color:var(--info-color); white-space:nowrap;">+${frameCnt}f</span>
+                        </div>
+                        <div style="font-size:0.74em; color:var(--text-muted); display:flex; gap:6px; flex-wrap:wrap;">
+                            <span>F${seg.startFrame}~F${seg.endFrame}</span>
+                            <span>· ${posLabel}</span>
+                            ${seg.frameSkip > 1 ? `<span>· x${seg.frameSkip}</span>` : ''}
+                            ${seg.repeat > 1 ? `<span>· ${seg.repeat}회 반복</span>` : ''}
+                            ${seg.reverse ? '<span style="color:#d6bcfa;">· ↩️역재생</span>' : ''}
+                            <span style="color:${seg.muteAudio ? 'var(--info-color)' : 'var(--success-color)'};">· ${seg.muteAudio ? '🔇무음공백' : '🔊원본음'}</span>
+                        </div>
+                        <div style="display:flex; gap:4px; justify-content:flex-end; flex-wrap:wrap;">
+                            <button type="button" onclick="toggleExtraSegmentMute('${seg.id}')" class="btn-outline" style="padding:2px 6px; font-size:0.72em; margin:0;" title="무음/원본음 전환">${seg.muteAudio ? '🔇' : '🔊'}</button>
+                            <button type="button" onclick="toggleExtraSegmentReverse('${seg.id}')" class="btn-outline" style="padding:2px 6px; font-size:0.72em; margin:0;" title="역재생 토글">↩️</button>
+                            <button type="button" onclick="moveExtraSegment('${seg.id}', -1)" ${idx === 0 ? 'disabled' : ''} class="btn-outline" style="padding:2px 6px; font-size:0.72em; margin:0;" title="위로 이동">▲</button>
+                            <button type="button" onclick="moveExtraSegment('${seg.id}', 1)" ${idx === segs.length - 1 ? 'disabled' : ''} class="btn-outline" style="padding:2px 6px; font-size:0.72em; margin:0;" title="아래로 이동">▼</button>
+                            <button type="button" onclick="editExtraSegment('${seg.id}')" class="btn-outline" style="padding:2px 6px; font-size:0.72em; border-color:var(--info-color); color:var(--info-color); margin:0;" title="구간 수정">✏️</button>
+                            <button type="button" onclick="deleteExtraSegment('${seg.id}')" class="btn-outline" style="padding:2px 6px; font-size:0.72em; border-color:var(--end-color); color:var(--end-color); margin:0;" title="구간 삭제">✕</button>
+                        </div>
+                    `;
+                    listEl.appendChild(card);
+                });
+            }
+
+            if (summaryEl) {
+                const plan = computeStateAudioPlan(activeState);
+                const baseCnt = getStateBaseFrames(activeState).length;
+                const tl = getStateFrameTimeline(activeState);
+                const segCnt = tl.filter(x => x.kind === 'segment').length;
+                const ppCnt = tl.filter(x => x.kind === 'pingpong').length;
+                summaryEl.textContent = `원본 ${baseCnt}f + 추가 ${segCnt}f + 핑퐁 ${ppCnt}f = 총 ${plan.totalFrames}f | 음원 ${plan.activeAudioSec.toFixed(2)}s + 🔇무음 ${plan.silenceSec.toFixed(2)}s = ${plan.totalDurationSec.toFixed(2)}s`;
             }
         }
 
@@ -8227,9 +10314,165 @@
             if (!target.value) return;
 
             navigator.clipboard.writeText(target.value).then(() => {
-                alert("내용이 클립보드에 복사되었습니다!");
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification("내용이 클립보드에 복사되었습니다!");
+                } else {
+                    alert("내용이 클립보드에 복사되었습니다!");
+                }
             }).catch(err => alert("복사 실패: " + err));
         }
+
+        // --- Global Keyboard Shortcuts (Esc / Space / Left / Right) ---
+        document.addEventListener('keydown', (e) => {
+            const tag = document.activeElement ? document.activeElement.tagName : '';
+            const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+                (document.activeElement && document.activeElement.isContentEditable);
+
+            const segModal = document.getElementById('segmentSliceModal');
+            const veModal = document.getElementById('manualFrameEditorModal');
+            const aiModal = document.getElementById('aiExtractorModal');
+            const isSegOpen = segModal && segModal.classList.contains('show');
+            const isVeOpen = veModal && veModal.classList.contains('show');
+            const isAiOpen = aiModal && aiModal.classList.contains('show');
+
+            if (e.key === 'Escape') {
+                if (isSegOpen) {
+                    closeSegmentSliceModal();
+                    e.preventDefault();
+                } else if (isVeOpen) {
+                    closeManualFrameVisualEditor();
+                    e.preventDefault();
+                } else if (isAiOpen) {
+                    closeAIExtractorModal();
+                    e.preventDefault();
+                }
+                return;
+            }
+
+            if (isEditable || isSegOpen || isAiOpen) return;
+
+            if (e.key === ' ' || e.code === 'Space') {
+                if (isVeOpen) {
+                    e.preventDefault();
+                    toggleVePreviewPlayback();
+                } else {
+                    const slicerView = document.getElementById('slicerView');
+                    if (slicerView && slicerView.classList.contains('active')) {
+                        e.preventDefault();
+                        toggleCenterPreviewPlayback();
+                    }
+                }
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                const dir = e.key === 'ArrowLeft' ? -1 : 1;
+                if (isVeOpen) {
+                    e.preventDefault();
+                    stepVePreviewFrame(dir);
+                } else {
+                    const slicerView = document.getElementById('slicerView');
+                    if (slicerView && slicerView.classList.contains('active')) {
+                        e.preventDefault();
+                        stepCenterPreviewFrame(dir);
+                    }
+                }
+            }
+        });
+
+        // --- Instant Hover Reason Tooltip & Interaction Guard for Locked Options ---
+        (function initOptionLockTooltipSystem() {
+            const tooltip = document.createElement('div');
+            tooltip.id = 'optionLockTooltip';
+            tooltip.setAttribute('role', 'tooltip');
+            document.body.appendChild(tooltip);
+
+            let activeTarget = null;
+
+            function positionTooltip(clientX, clientY) {
+                const margin = 12;
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                const rect = tooltip.getBoundingClientRect();
+                let left = clientX + margin;
+                let top = clientY - rect.height - margin;
+
+                if (left + rect.width > vw - 8) {
+                    left = Math.max(8, clientX - rect.width - margin);
+                }
+                if (top < 8) {
+                    top = Math.min(vh - rect.height - 8, clientY + margin + 6);
+                }
+                tooltip.style.left = `${left}px`;
+                tooltip.style.top = `${top}px`;
+            }
+
+            function showLockTooltip(target, clientX, clientY) {
+                const reason = target ? target.getAttribute('data-lock-reason') : '';
+                if (!reason) {
+                    hideLockTooltip();
+                    return;
+                }
+                activeTarget = target;
+                tooltip.innerHTML = `<span class="lock-tip-title">🔒 현재 변경할 수 없음</span>${reason}`;
+                tooltip.style.display = 'block';
+                positionTooltip(clientX, clientY);
+            }
+
+            function hideLockTooltip() {
+                activeTarget = null;
+                tooltip.style.display = 'none';
+            }
+
+            document.addEventListener('mouseover', (e) => {
+                const lockedEl = e.target && e.target.closest ? e.target.closest('[data-lock-reason]') : null;
+                if (lockedEl) {
+                    showLockTooltip(lockedEl, e.clientX, e.clientY);
+                } else if (activeTarget) {
+                    hideLockTooltip();
+                }
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (activeTarget && tooltip.style.display === 'block') {
+                    positionTooltip(e.clientX, e.clientY);
+                }
+            });
+
+            document.addEventListener('mouseout', (e) => {
+                if (!activeTarget) return;
+                const related = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-lock-reason]') : null;
+                if (!related) {
+                    hideLockTooltip();
+                }
+            });
+
+            // Block direct interaction on locked selects, range/color/checkbox inputs & explain via toast
+            document.addEventListener('mousedown', (e) => {
+                const lockedEl = e.target && e.target.closest ? e.target.closest('.option-locked, .option-locked-label') : null;
+                if (!lockedEl) return;
+                const tag = lockedEl.tagName;
+                if (tag === 'SELECT' || tag === 'LABEL' || (tag === 'INPUT' && (lockedEl.type === 'range' || lockedEl.type === 'color' || lockedEl.type === 'checkbox'))) {
+                    e.preventDefault();
+                    const reason = lockedEl.getAttribute('data-lock-reason');
+                    if (reason && typeof showToastNotification === 'function') {
+                        showToastNotification(`🔒 ${reason}`);
+                    }
+                }
+            }, true);
+
+            document.addEventListener('click', (e) => {
+                const lockedEl = e.target && e.target.closest ? e.target.closest('.option-locked, .option-locked-label') : null;
+                if (!lockedEl) return;
+                const reason = lockedEl.getAttribute('data-lock-reason');
+                if (lockedEl.tagName === 'BUTTON' || lockedEl.tagName === 'LABEL' || (lockedEl.tagName === 'INPUT' && lockedEl.type === 'checkbox')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (reason && typeof showToastNotification === 'function') {
+                        showToastNotification(`🔒 ${reason}`);
+                    }
+                } else if (lockedEl.tagName === 'INPUT' && lockedEl.readOnly && reason && typeof showToastNotification === 'function') {
+                    showToastNotification(`🔒 ${reason}`);
+                }
+            }, true);
+        })();
     </script>
 </body>
 
