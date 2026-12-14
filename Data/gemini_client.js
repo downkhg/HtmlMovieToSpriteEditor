@@ -2,7 +2,7 @@
  * 프롬프터: downkhg@gmail.com
  * 모델: gemini
  * 에이전트: Antigravity
- * 마지막수정사항: Veo AI 영상 생성에 resolution(720p/1080p/4k) 파라미터 지원 및 미지원 모델 자동 폴백 추가
+ * 마지막수정사항: Files API 다운로드 시 ?alt=media 누락(HTTP 400 INVALID_ARGUMENT) 수정 및 :download URI 파싱 보정
  */
 /* Data/gemini_client.js */
 (function (global) {
@@ -11,7 +11,7 @@
     const STORAGE_KEYS = {
         apiKey: 'ag_gemini_api_key',
         apiVersion: 'ag_gemini_api_version',
-        modelsCache: 'ag_gemini_models_cache_v1',
+        modelsCache: 'ag_gemini_models_cache_v2',
         preferredModels: 'ag_gemini_preferred_models_v1'
     };
 
@@ -22,7 +22,7 @@
         vision: 'gemini-2.5-flash',
         image: 'gemini-2.5-flash-image',
         imagen: 'imagen-4.0-generate-001',
-        video: 'veo-2.0-generate-001'
+        video: 'gemini-omni-1.2-flash'
     };
 
     const FALLBACK_CATALOG = {
@@ -37,6 +37,7 @@
             { id: 'imagen-4.0-fast-generate-001', label: 'imagen-4.0-fast-generate-001 (Imagen 4 고속)' }
         ],
         video: [
+            { id: 'gemini-omni-1.2-flash', label: 'gemini-omni-1.2-flash (Omni 최신 영상·오디오 · Interactions API)' },
             { id: 'veo-2.0-generate-001', label: 'veo-2.0-generate-001 (Veo 2 영상 생성)' },
             { id: 'veo-3.0-generate-preview', label: 'veo-3.0-generate-preview (Veo 3 프리뷰)' },
             { id: 'veo-3.0-fast-generate-preview', label: 'veo-3.0-fast-generate-preview (Veo 3 고속)' }
@@ -143,13 +144,14 @@
             const isPredict = methods.includes('predict');
             const isPredictLong = methods.includes('predictLongRunning');
             const lower = id.toLowerCase();
+            const isOmni = lower.includes('gemini-omni');
 
-            if (!isGenContent && !isPredict && !isPredictLong) return;
+            if (!isGenContent && !isPredict && !isPredictLong && !isOmni) return;
             if (lower.includes('embedding') || lower.includes('aqa') || lower.includes('tts')) return;
 
             all.push(item);
 
-            const looksLikeVideo = lower.includes('veo') || isPredictLong;
+            const looksLikeVideo = lower.includes('veo') || isOmni || isPredictLong;
             const looksLikeImage = !looksLikeVideo && (lower.includes('imagen') || lower.includes('-image') || lower.includes('image-generation'));
 
             if (looksLikeVideo) {
@@ -157,7 +159,7 @@
             } else if (looksLikeImage || isPredict) {
                 image.push(item);
             }
-            if (isGenContent && !lower.startsWith('imagen-') && !looksLikeVideo) {
+            if (isGenContent && !lower.startsWith('imagen-') && (!looksLikeVideo || isOmni)) {
                 text.push(item);
             }
         });
@@ -168,6 +170,16 @@
         image.sort(sorter);
         video.sort(sorter);
         all.sort(sorter);
+
+        // Ensure gemini-omni-1.2-flash (Interactions API video model) is selectable even if models.list omits it
+        if (!video.some(v => v.id.toLowerCase().includes('gemini-omni'))) {
+            video.unshift({
+                id: 'gemini-omni-1.2-flash',
+                label: 'gemini-omni-1.2-flash (Omni 최신 영상·오디오 · Interactions API)',
+                methods: ['interactions'],
+                description: 'Interactions API (/v1beta/interactions) 기반 최신 멀티모달 영상·오디오 생성 모델'
+            });
+        }
 
         return {
             text: text.length ? text : FALLBACK_CATALOG.text,
@@ -294,6 +306,203 @@
     function isImageGenModel(modelName) {
         const lower = String(modelName || '').trim().toLowerCase();
         return lower.startsWith('imagen-') || lower.includes('-image') || lower.includes('image-generation');
+    }
+
+    function isOmniVideoModel(modelName) {
+        return String(modelName || '').trim().toLowerCase().includes('gemini-omni');
+    }
+
+    function base64ToBlob(base64, mimeType = 'video/mp4') {
+        const binary = atob(base64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return new Blob([bytes], { type: mimeType });
+    }
+
+    function extractOmniVideoOutputs(data) {
+        const items = [];
+        const pushIfVideo = (node) => {
+            if (!node || typeof node !== 'object') return;
+            const mime = node.mime_type || node.mimeType || '';
+            if (node.type === 'video' || mime.startsWith('video/')) {
+                if (node.data || node.uri) {
+                    items.push({
+                        data: node.data || null,
+                        uri: node.uri || null,
+                        mimeType: mime || 'video/mp4'
+                    });
+                }
+            }
+        };
+        if (data?.output_video) {
+            items.push({
+                data: data.output_video.data || null,
+                uri: data.output_video.uri || null,
+                mimeType: data.output_video.mime_type || data.output_video.mimeType || 'video/mp4'
+            });
+        }
+        if (Array.isArray(data?.outputs)) {
+            data.outputs.forEach(pushIfVideo);
+        }
+        if (Array.isArray(data?.steps)) {
+            data.steps.forEach(step => {
+                if (Array.isArray(step?.content)) step.content.forEach(pushIfVideo);
+            });
+        }
+        return items;
+    }
+
+    function ensureDownloadUrlParams(rawUrl, apiKey) {
+        let url = String(rawUrl || '').trim();
+        if (!url) return '';
+        try {
+            const u = new URL(url);
+            if (u.pathname.includes(':download') && !u.searchParams.has('alt')) {
+                u.searchParams.set('alt', 'media');
+            }
+            if (apiKey && !u.searchParams.has('key')) {
+                u.searchParams.set('key', apiKey);
+            }
+            return u.toString();
+        } catch (e) {
+            if (url.includes(':download') && !/[?&]alt=/.test(url)) {
+                url += (url.includes('?') ? '&' : '?') + 'alt=media';
+            }
+            if (apiKey && !/[?&]key=/.test(url)) {
+                url += (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(apiKey);
+            }
+            return url;
+        }
+    }
+
+    async function waitForFileActive({ apiKey, fileUri, intervalMs = 4000, maxAttempts = 60, onProgress, shouldAbort }) {
+        const match = String(fileUri || '').match(/(files\/[^/?#:]+)/);
+        if (!match) return ensureDownloadUrlParams(fileUri, '');
+        const fileName = match[1];
+        const fallbackDownload = `https://generativelanguage.googleapis.com/v1beta/${fileName}:download?alt=media`;
+        const infoUrl = `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(apiKey)}`;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (shouldAbort && shouldAbort()) {
+                throw new Error('사용자에 의해 파일 처리 대기가 취소되었습니다.');
+            }
+            const res = await fetch(infoUrl);
+            if (!res.ok) break; // Proceed to direct download attempt if files.get isn't applicable
+            const info = await res.json();
+            const state = info?.state?.name || info?.state || '';
+            if (state === 'ACTIVE' || !state) {
+                return ensureDownloadUrlParams(info.downloadUri || fallbackDownload, '');
+            }
+            if (state === 'FAILED') {
+                throw new Error(info?.error?.message || '생성된 영상 파일 처리에 실패했습니다.');
+            }
+            if (onProgress) onProgress({ stage: 'file', attempt, state });
+            await new Promise(resolve => setTimeout(resolve, intervalMs));
+        }
+        return fallbackDownload;
+    }
+
+    async function generateOmniVideo({ apiKey, modelName = 'gemini-omni-1.2-flash', prompt, imageBase64, imageMimeType, aspectRatio = '16:9', resolution = '720p', durationSeconds = 5, intervalMs = 5000, maxAttempts = 120, onProgress, shouldAbort }) {
+        const cfg = getConfig();
+        const key = (apiKey || cfg.apiKey || '').trim();
+        const model = normalizeModelId(modelName || 'gemini-omni-1.2-flash');
+
+        if (!key) throw new Error('Gemini API 키가 입력되지 않았습니다.');
+        if (!prompt || !prompt.trim()) throw new Error('영상 생성 프롬프트를 입력해주세요.');
+
+        const input = (imageBase64 && imageMimeType)
+            ? [
+                { type: 'image', mime_type: imageMimeType, data: imageBase64 },
+                { type: 'text', text: prompt.trim() }
+            ]
+            : prompt.trim();
+
+        const responseFormat = {
+            type: 'video',
+            aspect_ratio: aspectRatio || '16:9',
+            duration: `${Number(durationSeconds) || 5}s`,
+            delivery: 'uri'
+        };
+        if (resolution) responseFormat.resolution = resolution;
+
+        const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+        const startedAt = Date.now();
+        if (onProgress) onProgress({ stage: 'request', attempt: 1, elapsedSec: 0 });
+
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': key
+            },
+            body: JSON.stringify({
+                model,
+                input,
+                response_format: responseFormat
+            })
+        });
+
+        let data = await res.json();
+        if (!res.ok) {
+            const err = new Error(data?.error?.message || `Omni Interactions 요청 실패 (HTTP ${res.status})`);
+            err.status = res.status;
+            err.raw = data;
+            throw err;
+        }
+
+        // Poll interaction if asynchronous (in_progress / queued / running)
+        const pendingStatuses = new Set(['in_progress', 'queued', 'running', 'pending']);
+        let attempt = 1;
+        while (data?.id && pendingStatuses.has(String(data?.status || '').toLowerCase()) && attempt <= maxAttempts) {
+            if (shouldAbort && shouldAbort()) {
+                throw new Error('사용자에 의해 영상 생성 대기가 취소되었습니다.');
+            }
+            const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+            if (onProgress) onProgress({ stage: 'poll', attempt, elapsedSec, interactionId: data.id, status: data.status });
+            await new Promise(resolve => setTimeout(resolve, intervalMs));
+
+            const pollRes = await fetch(`${endpoint}/${encodeURIComponent(data.id)}`, {
+                headers: { 'x-goog-api-key': key }
+            });
+            data = await pollRes.json();
+            if (!pollRes.ok) {
+                const err = new Error(data?.error?.message || `Interaction 상태 조회 실패 (HTTP ${pollRes.status})`);
+                err.status = pollRes.status;
+                err.raw = data;
+                throw err;
+            }
+            attempt++;
+        }
+
+        if (String(data?.status || '').toLowerCase() === 'failed') {
+            const err = new Error(data?.error?.message || 'Omni 영상 생성이 실패했습니다.');
+            err.raw = data;
+            throw err;
+        }
+
+        const videoOutputs = extractOmniVideoOutputs(data);
+        const blobs = [];
+        const videoUris = [];
+
+        for (const item of videoOutputs) {
+            if (item.data) {
+                blobs.push(base64ToBlob(item.data, item.mimeType));
+            } else if (item.uri) {
+                videoUris.push(item.uri);
+                const downloadUrl = await waitForFileActive({
+                    apiKey: key,
+                    fileUri: item.uri,
+                    onProgress,
+                    shouldAbort
+                });
+                const blob = await downloadVideoBlob({ apiKey: key, videoUri: downloadUrl });
+                blobs.push(blob);
+            }
+        }
+
+        return { data, blobs, videoUris };
     }
 
     async function callGenerateContent({ apiKey, apiVersion, modelName, payload, retryWithoutThinking = true }) {
@@ -468,10 +677,16 @@
         const cfg = getConfig();
         const key = (apiKey || cfg.apiKey || '').trim();
         if (!videoUri) throw new Error('영상 URI가 없습니다.');
-        const sep = videoUri.includes('?') ? '&' : '?';
-        const url = videoUri.includes('key=') ? videoUri : `${videoUri}${sep}key=${encodeURIComponent(key)}`;
+        const url = ensureDownloadUrlParams(videoUri, key);
         const res = await fetch(url);
-        if (!res.ok) throw new Error(`영상 다운로드 실패 (HTTP ${res.status})`);
+        if (!res.ok) {
+            let errBody = null;
+            try { errBody = await res.json(); } catch (e) {}
+            const err = new Error(errBody?.error?.message || `영상 다운로드 실패 (HTTP ${res.status})`);
+            err.status = res.status;
+            err.raw = errBody;
+            throw err;
+        }
         return await res.blob();
     }
 
@@ -500,10 +715,12 @@
         populateSelect,
         isImagenModel,
         isImageGenModel,
+        isOmniVideoModel,
         callGenerateContent,
         callPredict,
         startVideoGeneration,
         pollVideoOperation,
+        generateOmniVideo,
         downloadVideoBlob,
         extractUsageSummary
     };

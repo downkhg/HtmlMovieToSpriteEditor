@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 번역 API 웹(CORS/Referer) 호환성 개선 — Google Translate no-referrer 적용 및 MyMemory 무료 API 자동 폴백(장문 분할 지원) 추가
+마지막수정사항: gemini-omni-1.2-flash 영상 생성(/v1beta/interactions Interactions API) 분기 처리 및 UI 옵션(3~15초 지원) 추가
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -100,7 +100,7 @@
                 <div class="mode-tabs">
                     <button id="modeTextBtn" class="tab-btn active" onclick="switchMode('text')">💬 텍스트 · 비전</button>
                     <button id="modeImageBtn" class="tab-btn" onclick="switchMode('image')">🎨 이미지 생성</button>
-                    <button id="modeVideoBtn" class="tab-btn" onclick="switchMode('video')">🎬 영상 생성 (Veo)</button>
+                    <button id="modeVideoBtn" class="tab-btn" onclick="switchMode('video')">🎬 영상 생성 (Omni / Veo)</button>
                 </div>
                 <a href="../index.html" class="btn btn-info" style="text-decoration:none;">🏠 메인 대시보드</a>
             </div>
@@ -195,12 +195,14 @@
                     </select>
                 </div>
                 <div>
-                    <label>영상 길이 (초)</label>
+                    <label>영상 길이 (초 · Omni 3~15초 / Veo 4~8초)</label>
                     <select id="videoDurationSelect">
                         <option value="4">4초</option>
                         <option value="5" selected>5초</option>
                         <option value="6">6초</option>
-                        <option value="8">8초 (1080p/4K 필수)</option>
+                        <option value="8">8초 (Veo 1080p/4K 필수)</option>
+                        <option value="10">10초 (Omni 기본)</option>
+                        <option value="15">15초 (Omni 최대)</option>
                     </select>
                 </div>
                 <div>
@@ -557,9 +559,46 @@
             videoGallery.innerHTML = '';
 
             try {
-                if (currentMode === 'video' || modelName.toLowerCase().includes('veo')) {
+                const isOmni = window.GeminiClient.isOmniVideoModel(modelName);
+                if (currentMode === 'video' || modelName.toLowerCase().includes('veo') || isOmni) {
                     abortVideoFlag = false;
                     cancelBtn.style.display = 'inline-block';
+
+                    if (isOmni) {
+                        statusText.textContent = `🎬 ${modelName} (Interactions API) 영상 생성 요청 중...`;
+                        outputText.textContent = `Google AI Studio (${modelName} · /v1beta/interactions) 서버에서 영상과 오디오를 생성하고 있습니다...\n※ Paid Tier 유료 결제 API 키가 필요합니다.`;
+                        const { data, blobs } = await window.GeminiClient.generateOmniVideo({
+                            apiKey,
+                            modelName,
+                            prompt,
+                            imageBase64: attachedBase64,
+                            imageMimeType: attachedMime,
+                            aspectRatio: document.getElementById('videoAspectSelect').value,
+                            resolution: document.getElementById('videoResolutionSelect').value,
+                            durationSeconds: document.getElementById('videoDurationSelect').value,
+                            onProgress: ({ stage, attempt, elapsedSec, interactionId, state }) => {
+                                if (stage === 'poll') {
+                                    statusText.textContent = `🎬 Omni 영상 생성 중... (${elapsedSec}초 경과 · 확인 #${attempt})`;
+                                    outputText.textContent = `Interactions API에서 영상을 렌더링하고 있습니다...\nInteraction ID: ${interactionId || '-'}\n경과 시간: ${elapsedSec}초`;
+                                } else if (stage === 'file') {
+                                    statusText.textContent = `📦 생성된 영상 파일 준비 중... (${state || 'PROCESSING'} · #${attempt})`;
+                                }
+                            },
+                            shouldAbort: () => abortVideoFlag
+                        });
+
+                        rawJson.textContent = JSON.stringify(data, null, 2);
+                        document.getElementById('serverModelText').textContent = data?.model || modelName;
+                        if (!blobs || blobs.length === 0) {
+                            outputText.textContent = 'Interactions API 응답은 완료되었지만 추출된 영상 데이터가 없습니다. 원시 JSON을 확인하세요.';
+                        } else {
+                            blobs.forEach((blob, i) => appendGeneratedVideo(blob, i));
+                            outputText.textContent = `🎬 ${modelName} 영상 ${blobs.length}개 생성 완료! 아래에서 미리보기·MP4 다운로드 또는 메인 슬라이서로 바로 보낼 수 있습니다.`;
+                        }
+                        statusText.textContent = '완료 ✅';
+                        return;
+                    }
+
                     statusText.textContent = 'Veo 영상 생성 요청 전송 중...';
                     const op = await window.GeminiClient.startVideoGeneration({
                         apiKey,
