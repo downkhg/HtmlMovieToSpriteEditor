@@ -2,7 +2,7 @@
 프롬프터: downkhg@gmail.com
 모델: gemini
 에이전트: Antigravity
-마지막수정사항: 번역 API 웹(CORS/Referer) 호환성 개선 — Google Translate no-referrer 적용 및 MyMemory 무료 API 자동 폴백(장문 분할 지원) 추가
+마지막수정사항: 비디오 실제 FPS 자동 감지, 영상 길이 초과/꼬리 중복 프레임 오류 감지 및 자동 보정 알림, hiddenVideo 시킹 락 직렬화 및 seekVideoPromise 안전화 적용
 -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -2645,12 +2645,22 @@
 
                 <!-- Tab 3: Config JSON Live Preview -->
                 <div class="side-tab-content" id="rightTabJson">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <label style="margin: 0; font-size: 0.78em; color: var(--text-muted);">실시간 JSON</label>
-                        <button onclick="copyJsonToClipboard()" class="btn-outline btn-icon" style="padding: 2px 6px; font-size: 0.76em;" title="📋 JSON 전체 복사">📋 복사</button>
+                        <label style="margin: 0; font-size: 0.74em; color: var(--info-color); display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="미리보기에서 프레임 구간·수동편집(customFrames)·크롭 등 프레임편집 항목을 제외하고 표시">
+                            <input type="checkbox" id="excludeFrameEditsPreviewSlicer" onchange="toggleExcludeFrameEditsPreview(this.checked)" style="margin: 0;">
+                            프레임편집 제외
+                        </label>
                     </div>
                     <pre id="jsonPreview" style="flex: 1; min-height: 140px; max-height: 320px; overflow: auto; background-color: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px; font-size: 0.75em; margin: 0; font-family: monospace;">{}</pre>
-                    <button onclick="saveProjectJSON()" class="btn-success btn-icon" style="width: 100%; font-size: 0.8em;" title="💾 현재 프로젝트 설정 JSON 파일 다운로드">💾 JSON 저장</button>
+                    <div style="display: flex; gap: 6px;">
+                        <button onclick="copyJsonToClipboard()" class="btn-outline btn-icon" style="flex: 1; font-size: 0.76em; padding: 4px 6px;" title="📋 전체 JSON 복사">📋 전체 복사</button>
+                        <button onclick="copyCleanJsonWithoutFrameEdits()" class="btn-outline btn-icon" style="flex: 1; font-size: 0.76em; padding: 4px 6px; border-color: var(--info-color); color: var(--info-color);" title="📋 프레임편집(구간/수동프레임/크롭)을 제거한 경량 JSON 복사">📋 편집제외 복사</button>
+                    </div>
+                    <div style="display: flex; gap: 6px;">
+                        <button onclick="saveProjectJSON()" class="btn-success btn-icon" style="flex: 1; font-size: 0.78em;" title="💾 현재 프로젝트 전체 설정 JSON 파일 다운로드">💾 전체 저장</button>
+                        <button onclick="downloadCleanJsonWithoutFrameEdits()" class="btn-outline btn-icon" style="flex: 1; font-size: 0.78em; border-color: var(--success-color); color: var(--success-color);" title="💾 프레임편집(구간/수동프레임/크롭)을 제거한 JSON 파일 내보내기">💾 편집제외 내보내기</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2734,12 +2744,22 @@
 
             <!-- Right Side: JSON Config preview -->
             <div class="right-panel">
-                <h2>📄 Live JSON Output</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <h2 style="margin: 0;">📄 Live JSON Output</h2>
+                    <label style="margin: 0; font-size: 0.84em; color: var(--info-color); display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" title="미리보기에서 프레임 구간·수동편집(customFrames)·크롭 등 프레임편집 항목을 제외하고 표시">
+                        <input type="checkbox" id="excludeFrameEditsPreviewPrompt" onchange="toggleExcludeFrameEditsPreview(this.checked)" style="margin: 0;">
+                        프레임편집 제외 미리보기
+                    </label>
+                </div>
                 <pre id="jsonOutput">{}</pre>
 
-                <div style="display: flex; gap: 10px; margin-top: 15px; flex-shrink:0;">
-                    <button onclick="copyJSON()" style="flex:1;">📋 Copy JSON</button>
-                    <button onclick="downloadJSON()" class="btn-success" style="flex:1;">💾 Download .json</button>
+                <div style="display: flex; gap: 10px; margin-top: 12px; flex-shrink:0;">
+                    <button onclick="copyJSON()" style="flex:1;" title="전체 프로젝트 JSON 클립보드 복사">📋 Copy JSON</button>
+                    <button onclick="downloadJSON()" class="btn-success" style="flex:1;" title="전체 프로젝트 JSON 파일 다운로드">💾 Download .json</button>
+                </div>
+                <div style="display: flex; gap: 10px; margin-top: 8px; flex-shrink:0;">
+                    <button onclick="copyCleanJsonWithoutFrameEdits()" class="btn-outline" style="flex:1; border-color: var(--info-color); color: var(--info-color);" title="프레임 구간, customFrames, 크롭, 해상도 등 프레임편집 정보를 제외한 프롬프트·설정 JSON 복사">📋 복사 (프레임편집 제외)</button>
+                    <button onclick="downloadCleanJsonWithoutFrameEdits()" class="btn-outline" style="flex:1; border-color: var(--success-color); color: var(--success-color);" title="프레임 구간, customFrames, 크롭, 해상도 등 프레임편집 정보를 제외한 JSON 파일 내보내기">💾 내보내기 (프레임편집 제외)</button>
                 </div>
             </div>
         </div>
@@ -4910,13 +4930,20 @@
                 if (veExtractedThumbnails[f]) continue; // already cached
 
                 const targetTime = f / (projectConfig.fps || 30);
-                await seekVideoPromise(hiddenVideo, targetTime);
-                ctx.clearRect(0, 0, sw, sh);
-                ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
-                if (projectConfig.chromaKey.enabled) {
-                    applyChromaKeyFilter(ctx, sw, sh);
-                }
-                veExtractedThumbnails[f] = tempCanvas.toDataURL('image/png');
+                const dataUrl = await withHiddenVideoLock(async () => {
+                    if (bgExtractionAbortFlag) return null;
+                    tempCanvas.width = sw;
+                    tempCanvas.height = sh;
+                    await seekVideoPromise(hiddenVideo, targetTime);
+                    ctx.clearRect(0, 0, sw, sh);
+                    ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+                    if (projectConfig.chromaKey.enabled) {
+                        applyChromaKeyFilter(ctx, sw, sh);
+                    }
+                    return tempCanvas.toDataURL('image/png');
+                });
+                if (!dataUrl || bgExtractionAbortFlag) return;
+                veExtractedThumbnails[f] = dataUrl;
 
                 // If still the same state, refresh filmstrip progressively
                 if (activeStateIndex === capturedStateIndex && idx % 5 === 0) {
@@ -5217,6 +5244,8 @@
             document.getElementById('videoFPS').addEventListener('change', (e) => {
                 projectConfig.fps = parseInt(e.target.value) || 30;
                 recalculateTotalFrames();
+                clampStatesToVideoBounds(true);
+                invalidateFrameCache();
                 updateTimelineRuler();
                 updateTimelineHandles();
                 updateJsonPreview();
@@ -5480,7 +5509,7 @@
         // --- Recalculate frame statistics ---
         function recalculateTotalFrames() {
             if (videoDuration > 0) {
-                totalFrames = Math.floor(videoDuration * (projectConfig.fps || 30));
+                totalFrames = Math.max(1, Math.floor(videoDuration * (projectConfig.fps || 30)));
             } else {
                 let maxEnd = 100;
                 if (projectConfig && Array.isArray(projectConfig.states)) {
@@ -5492,6 +5521,126 @@
                 }
                 totalFrames = maxEnd;
             }
+        }
+
+        // --- Auto-detect actual video FPS using requestVideoFrameCallback ---
+        async function detectVideoActualFps(videoUrl) {
+            if (!videoUrl) return null;
+            const probeVideo = document.createElement('video');
+            if (typeof probeVideo.requestVideoFrameCallback !== 'function') return null;
+
+            probeVideo.muted = true;
+            probeVideo.playsInline = true;
+            probeVideo.preload = 'auto';
+            probeVideo.src = videoUrl;
+
+            return new Promise((resolve) => {
+                let done = false;
+                let prevMediaTime = null;
+                let prevPresented = null;
+                const deltas = [];
+
+                const cleanupAndResolve = (fpsVal) => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timeoutId);
+                    try { probeVideo.pause(); } catch (e) {}
+                    probeVideo.removeAttribute('src');
+                    try { probeVideo.load(); } catch (e) {}
+                    resolve(fpsVal);
+                };
+
+                const timeoutId = setTimeout(() => {
+                    if (deltas.length >= 3) {
+                        cleanupAndResolve(computeSnappedFps(deltas));
+                    } else {
+                        cleanupAndResolve(null);
+                    }
+                }, 1200);
+
+                const computeSnappedFps = (arr) => {
+                    const sorted = [...arr].sort((a, b) => a - b);
+                    const medianDt = sorted[Math.floor(sorted.length / 2)];
+                    if (!medianDt || medianDt <= 0) return null;
+                    const rawFps = 1 / medianDt;
+                    const standards = [12, 15, 24, 25, 30, 50, 60];
+                    for (const std of standards) {
+                        if (Math.abs(rawFps - std) / std <= 0.08) return std;
+                    }
+                    const rounded = Math.round(rawFps);
+                    return (rounded >= 1 && rounded <= 120) ? rounded : null;
+                };
+
+                const onFrame = (_now, metadata) => {
+                    if (done) return;
+                    if (prevMediaTime !== null && prevPresented !== null && metadata.presentedFrames === prevPresented + 1) {
+                        const dt = metadata.mediaTime - prevMediaTime;
+                        if (dt > 0.004 && dt < 0.25) {
+                            deltas.push(dt);
+                        }
+                    }
+                    prevMediaTime = metadata.mediaTime;
+                    prevPresented = metadata.presentedFrames;
+
+                    if (deltas.length >= 8) {
+                        cleanupAndResolve(computeSnappedFps(deltas));
+                    } else {
+                        probeVideo.requestVideoFrameCallback(onFrame);
+                    }
+                };
+
+                probeVideo.onloadeddata = () => {
+                    if (done) return;
+                    probeVideo.requestVideoFrameCallback(onFrame);
+                    probeVideo.play().catch(() => cleanupAndResolve(null));
+                };
+                probeVideo.onerror = () => cleanupAndResolve(null);
+            });
+        }
+
+        // --- Clamp state frame bounds to actual video totalFrames and report error/correction ---
+        function clampStatesToVideoBounds(notifyOnFix = true) {
+            if (!(videoDuration > 0 && totalFrames > 0)) return false;
+            const maxValidFrame = Math.max(0, totalFrames - 1);
+            const fixes = [];
+
+            (projectConfig.states || []).forEach(state => {
+                if (!state) return;
+                if (state.endFrame > maxValidFrame) {
+                    fixes.push(`- ${state.name}: endFrame F${state.endFrame} → F${maxValidFrame}`);
+                    state.endFrame = maxValidFrame;
+                }
+                if (state.startFrame > maxValidFrame) {
+                    const newStart = Math.max(0, maxValidFrame - 1);
+                    fixes.push(`- ${state.name}: startFrame F${state.startFrame} → F${newStart}`);
+                    state.startFrame = newStart;
+                }
+                if (Array.isArray(state.customFrames) && state.customFrames.length > 0) {
+                    const beforeLen = state.customFrames.length;
+                    const filtered = state.customFrames.filter(f => f >= 0 && f <= maxValidFrame);
+                    if (filtered.length !== beforeLen) {
+                        fixes.push(`- ${state.name}: customFrames 초과 프레임 ${beforeLen - filtered.length}개 제거`);
+                        state.customFrames = filtered.length > 0 ? filtered : null;
+                    }
+                }
+                if (Array.isArray(state.extraSegments) && state.extraSegments.length > 0) {
+                    state.extraSegments.forEach(seg => {
+                        if (seg.endFrame > maxValidFrame) seg.endFrame = maxValidFrame;
+                        if (seg.startFrame > maxValidFrame) seg.startFrame = maxValidFrame;
+                    });
+                }
+            });
+
+            if (fixes.length > 0) {
+                const msg = `⚠️ [프레임 범위 오류 감지 및 자동 보정]\n실제 영상 길이(총 ${totalFrames}프레임, F0~F${maxValidFrame}, ${projectConfig.fps} FPS)를 초과하는 존재하지 않는 프레임이 감지되어 자동으로 보정되었습니다.\n\n보정 내역:\n${fixes.join('\n')}`;
+                console.error(msg);
+                if (notifyOnFix) {
+                    alert(msg);
+                    showToastNotification(`⚠️ 존재하지 않는 초과 프레임이 감지되어 F${maxValidFrame} 기준으로 자동 보정되었습니다.`);
+                }
+                return true;
+            }
+            return false;
         }
 
         // --- Video Loader ---
@@ -5514,7 +5663,7 @@
 
             document.getElementById('videoPromptMsg').style.display = 'none';
 
-            previewVideo.onloadedmetadata = () => {
+            previewVideo.onloadedmetadata = async () => {
                 videoDuration = previewVideo.duration;
                 videoWidth = previewVideo.videoWidth;
                 videoHeight = previewVideo.videoHeight;
@@ -5523,7 +5672,19 @@
                 previewCanvas.width = videoWidth;
                 previewCanvas.height = videoHeight;
 
+                // 1. Auto-detect actual video FPS before calculating total frames
+                const detectedFps = await detectVideoActualFps(videoBlobUrl);
+                if (detectedFps && detectedFps !== projectConfig.fps) {
+                    projectConfig.fps = detectedFps;
+                    const fpsInput = document.getElementById('videoFPS');
+                    if (fpsInput) fpsInput.value = detectedFps;
+                    showToastNotification(`🎬 비디오 실제 FPS(${detectedFps} FPS)를 자동 감지해 적용했습니다.`);
+                }
+
                 recalculateTotalFrames();
+                // 2. Clamp out-of-range state frames and report error + auto-correction
+                clampStatesToVideoBounds(true);
+
                 updateTimelineRuler();
                 updateTimelineHandles();
                 renderStates();
@@ -6947,27 +7108,56 @@
 
             for (let frame of thumbsToExtract) {
                 const targetTime = frame / projectConfig.fps;
-                await seekVideoPromise(hiddenVideo, targetTime);
-                ctx.clearRect(0, 0, sw, sh);
-                ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+                const dataUrl = await withHiddenVideoLock(async () => {
+                    tempCanvas.width = sw;
+                    tempCanvas.height = sh;
+                    await seekVideoPromise(hiddenVideo, targetTime);
+                    ctx.clearRect(0, 0, sw, sh);
+                    ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
 
-                if (projectConfig.chromaKey.enabled) {
-                    applyChromaKeyFilter(ctx, sw, sh);
-                }
-                imgUrls.push(tempCanvas.toDataURL('image/png'));
+                    if (projectConfig.chromaKey.enabled) {
+                        applyChromaKeyFilter(ctx, sw, sh);
+                    }
+                    return tempCanvas.toDataURL('image/png');
+                });
+                imgUrls.push(dataUrl);
             }
 
             extractedFramesCache[stateIndex] = imgUrls;
         }
 
+        // --- Serialized lock for shared hiddenVideo & processingCanvas ---
+        let hiddenVideoLockChain = Promise.resolve();
+
+        function withHiddenVideoLock(taskFn) {
+            const next = hiddenVideoLockChain.then(() => taskFn(), () => taskFn());
+            hiddenVideoLockChain = next.catch(() => {});
+            return next;
+        }
+
         function seekVideoPromise(videoEl, time) {
             return new Promise((resolve) => {
-                const onSeeked = () => {
-                    videoEl.removeEventListener('seeked', onSeeked);
+                const maxT = (videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0)
+                    ? Math.max(0, videoEl.duration - 0.0001)
+                    : time;
+                const safeTime = Math.max(0, Math.min(maxT, time));
+
+                if (videoEl.readyState >= 2 && Math.abs(videoEl.currentTime - safeTime) < 0.0005) {
+                    resolve();
+                    return;
+                }
+
+                let settled = false;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    videoEl.removeEventListener('seeked', finish);
                     resolve();
                 };
-                videoEl.addEventListener('seeked', onSeeked);
-                videoEl.currentTime = time;
+                const timer = setTimeout(finish, 1500);
+                videoEl.addEventListener('seeked', finish);
+                videoEl.currentTime = safeTime;
             });
         }
 
@@ -7728,10 +7918,77 @@
         }
 
         // --- JSON Live Output ---
+        let excludeFrameEditsInJsonPreview = false;
+
+        function buildCleanConfigWithoutFrameEdits() {
+            syncActiveStateCrop();
+            syncBackwardCompatFields(projectConfig);
+            const cleanStates = (projectConfig.states || []).map(state => {
+                const item = {
+                    name: state.name,
+                    loop: !!state.loop,
+                    action: state.action || '',
+                    status: state.status || 'stable',
+                    statePrompt: state.statePrompt || ''
+                };
+                if (state.statePromptKo) item.statePromptKo = state.statePromptKo;
+                return item;
+            });
+            return {
+                characterId: projectConfig.characterId || '',
+                masterPrompt: projectConfig.masterPrompt || '',
+                states: cleanStates,
+                chromaColor: projectConfig.chromaKey?.color || projectConfig.chromaColor || '#008243',
+                tolerance: projectConfig.chromaKey?.tolerance ?? projectConfig.tolerance ?? 40,
+                softEdge: projectConfig.chromaKey?.softEdge ?? projectConfig.softEdge ?? 1.5,
+                cclNoise: projectConfig.chromaKey?.cclNoise ?? projectConfig.cclNoise ?? 16,
+                audioSpecifications: projectConfig.audioSpecifications
+                    ? JSON.parse(JSON.stringify(projectConfig.audioSpecifications))
+                    : { bgm: "none", sfx: "per_action" }
+            };
+        }
+
+        function toggleExcludeFrameEditsPreview(checked) {
+            excludeFrameEditsInJsonPreview = !!checked;
+            const chk1 = document.getElementById('excludeFrameEditsPreviewSlicer');
+            const chk2 = document.getElementById('excludeFrameEditsPreviewPrompt');
+            if (chk1) chk1.checked = excludeFrameEditsInJsonPreview;
+            if (chk2) chk2.checked = excludeFrameEditsInJsonPreview;
+            updateJsonPreview();
+        }
+
+        function copyCleanJsonWithoutFrameEdits() {
+            const text = JSON.stringify(buildCleanConfigWithoutFrameEdits(), null, 2);
+            navigator.clipboard.writeText(text).then(() => {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('프레임편집이 제거된 JSON이 클립보드에 복사되었습니다!');
+                } else {
+                    alert('프레임편집이 제거된 JSON이 클립보드에 복사되었습니다!');
+                }
+            }).catch(err => alert('복사 실패: ' + err));
+        }
+
+        function downloadCleanJsonWithoutFrameEdits() {
+            const cleanConfig = buildCleanConfigWithoutFrameEdits();
+            const text = JSON.stringify(cleanConfig, null, 2);
+            const blob = new Blob([text], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const fileName = `${projectConfig.characterId || 'character'}_no_frame_edit.json`;
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToastNotification(`'${fileName}' (프레임편집 제외 JSON) 내보내기가 완료되었습니다.`);
+        }
+
         function updateJsonPreview() {
             syncBackwardCompatFields(projectConfig);
             saveConfigToLocalStorage();
-            const unifiedJSON = JSON.stringify(projectConfig, null, 2);
+            const targetObj = excludeFrameEditsInJsonPreview ? buildCleanConfigWithoutFrameEdits() : projectConfig;
+            const unifiedJSON = JSON.stringify(targetObj, null, 2);
             const previewEl = document.getElementById('jsonPreview');
             const outputEl = document.getElementById('jsonOutput');
             if (previewEl) previewEl.textContent = unifiedJSON;
@@ -9208,6 +9465,15 @@
                 return;
             }
 
+            // Abort background extraction immediately so hiddenVideo never races with visual editor
+            bgExtractionAbortFlag = true;
+            // Clamp out-of-range frames before opening editor and notify if corrected
+            if (clampStatesToVideoBounds(true)) {
+                updateTimelineHandles();
+                renderStates();
+                updateJsonPreview();
+            }
+
             // Show modal
             const modal = document.getElementById('manualFrameEditorModal');
             modal.style.display = 'flex';
@@ -9266,8 +9532,9 @@
             const grid = document.getElementById('veFramesGrid');
             grid.innerHTML = '';
 
-            const start = state.startFrame;
-            const end = state.endFrame;
+            const maxValidFrame = (videoDuration > 0 && totalFrames > 0) ? Math.max(0, totalFrames - 1) : state.endFrame;
+            const start = Math.min(state.startFrame, maxValidFrame);
+            const end = Math.min(state.endFrame, maxValidFrame);
 
             for (let f = start; f <= end; f++) {
                 const isSelected = veSelectedFrames.includes(f);
@@ -9297,39 +9564,55 @@
         }
 
         async function extractAllVeFrameThumbnails(state) {
-            const start = state.startFrame;
-            const end = state.endFrame;
+            const maxValidFrame = (videoDuration > 0 && totalFrames > 0) ? Math.max(0, totalFrames - 1) : state.endFrame;
+            const start = Math.min(state.startFrame, maxValidFrame);
+            const end = Math.min(state.endFrame, maxValidFrame);
+            const fps = projectConfig.fps || 30;
 
             const tempCanvas = document.getElementById('processingCanvas');
             const ctx = tempCanvas.getContext('2d');
             const { sx, sy, sw, sh } = getCropRect(state);
-            tempCanvas.width = sw;
-            tempCanvas.height = sh;
 
             let extractedAny = false;
+            let prevDataUrl = null;
+            const invalidTailFrames = [];
+
             for (let f = start; f <= end; f++) {
                 if (veStopLoadingFlag) break;
 
-                if (veExtractedThumbnails[f]) {
+                let dataUrl = veExtractedThumbnails[f] || null;
+                let wasClampedAtTail = false;
+
+                if (dataUrl) {
                     const img = document.getElementById(`ve-img-${f}`);
                     const spinner = document.querySelector(`.ve-spinner-${f}`);
                     if (img && spinner) {
-                        if (!img.src) img.src = veExtractedThumbnails[f];
+                        if (!img.src) img.src = dataUrl;
                         img.style.display = 'block';
                         spinner.style.display = 'none';
                     }
-                    continue;
-                }
+                } else if (videoBlobUrl) {
+                    const targetTime = f / fps;
+                    const result = await withHiddenVideoLock(async () => {
+                        if (veStopLoadingFlag) return null;
+                        tempCanvas.width = sw;
+                        tempCanvas.height = sh;
+                        await seekVideoPromise(hiddenVideo, targetTime);
+                        const clamped = (videoDuration > 0) && (
+                            targetTime >= videoDuration - 0.0005 ||
+                            hiddenVideo.currentTime < targetTime - (0.6 / fps)
+                        );
+                        ctx.clearRect(0, 0, sw, sh);
+                        ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+                        if (projectConfig.chromaKey.enabled) {
+                            applyChromaKeyFilter(ctx, sw, sh);
+                        }
+                        return { url: tempCanvas.toDataURL('image/png'), clamped };
+                    });
+                    if (!result || veStopLoadingFlag) break;
 
-                if (videoBlobUrl) {
-                    const targetTime = f / projectConfig.fps;
-                    await seekVideoPromise(hiddenVideo, targetTime);
-                    ctx.clearRect(0, 0, sw, sh);
-                    ctx.drawImage(hiddenVideo, sx, sy, sw, sh, 0, 0, sw, sh);
-                    if (projectConfig.chromaKey.enabled) {
-                        applyChromaKeyFilter(ctx, sw, sh);
-                    }
-                    const dataUrl = tempCanvas.toDataURL('image/png');
+                    dataUrl = result.url;
+                    wasClampedAtTail = result.clamped;
                     veExtractedThumbnails[f] = dataUrl;
                     extractedAny = true;
 
@@ -9345,6 +9628,51 @@
                     const spinner = document.querySelector(`.ve-spinner-${f}`);
                     if (spinner) spinner.style.display = 'none';
                 }
+
+                // Detect non-existent tail frames (clamped past video track end or repeated identical frames at video end)
+                const isNearVideoTail = (videoDuration > 0 && totalFrames > 0) && (f >= totalFrames - 6);
+                if (dataUrl && prevDataUrl && (wasClampedAtTail || (isNearVideoTail && dataUrl === prevDataUrl))) {
+                    invalidTailFrames.push(f);
+                }
+                if (dataUrl) prevDataUrl = dataUrl;
+            }
+
+            // Auto-correct if non-existent tail duplicate/clamped frames were detected
+            if (invalidTailFrames.length > 0 && !veStopLoadingFlag) {
+                const invalidSet = new Set(invalidTailFrames);
+                veSelectedFrames = veSelectedFrames.filter(f => !invalidSet.has(f));
+                invalidTailFrames.forEach(f => {
+                    updateVeCardVisualState(f, false);
+                    const card = document.getElementById(`ve-frame-card-${f}`);
+                    if (card) {
+                        card.title = '영상 끝(오디오 꼬리 등)에 존재하지 않는 중복 프레임으로 감지되어 자동 제외됨';
+                    }
+                });
+
+                // Trim contiguous invalid frames from the end of state.endFrame
+                let trimmedEnd = state.endFrame;
+                while (trimmedEnd > state.startFrame && invalidSet.has(trimmedEnd)) {
+                    trimmedEnd--;
+                }
+                if (trimmedEnd !== state.endFrame) {
+                    state.endFrame = trimmedEnd;
+                    if (Array.isArray(state.customFrames)) {
+                        state.customFrames = state.customFrames.filter(f => f <= trimmedEnd);
+                        if (state.customFrames.length === 0) state.customFrames = null;
+                    }
+                    updateTimelineHandles();
+                    renderStates();
+                    updateJsonPreview();
+                }
+                updateVeSummaryInfo(state);
+
+                const firstBad = invalidTailFrames[0];
+                const lastBad = invalidTailFrames[invalidTailFrames.length - 1];
+                const rangeLabel = firstBad === lastBad ? `F${firstBad}` : `F${firstBad}~F${lastBad}`;
+                const errMsg = `⚠️ [프레임 오류 감지 및 자동 보정]\n영상 끝부분에 실제로 존재하지 않는 중복/꼬리 프레임 ${invalidTailFrames.length}개(${rangeLabel})가 감지되어 자동 보정(선택 제외 및 endFrame → F${state.endFrame})되었습니다.`;
+                console.error(errMsg);
+                alert(errMsg);
+                showToastNotification(`⚠️ 존재하지 않는 꼬리 프레임(${rangeLabel}) 감지 및 자동 보정 완료`);
             }
 
             if (extractedAny) {
